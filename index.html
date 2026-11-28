@@ -1,494 +1,605 @@
-<!DOCTYPE html>
-<html lang="ja">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>英単語帳アプリ（品詞フィルター搭載）</title>
-  <style>
-    :root {
-      --primary: #2563eb;
-      --primary-hover: #1d4ed8;
-      --bg: #f8fafc;
-      --card: #ffffff;
-      --text: #0f172a;
-      --muted: #64748b;
-      --border: #e2e8f0;
-      --badge-bg: #eff6ff;
-      --badge-text: #1e40af;
-    }
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Hiragino Sans", "Noto Sans JP", sans-serif;
-      background: var(--bg);
-      color: var(--text);
-      line-height: 1.6;
-      padding: 16px;
-    }
-    .container { max-width: 760px; margin: 0 auto; }
-    header {
-      display: flex; justify-content: space-between; align-items: center;
-      margin-bottom: 20px; padding-bottom: 12px; border-bottom: 1px solid var(--border);
-    }
-    h1 { font-size: 1.25rem; font-weight: 700; }
-    .card {
-      background: var(--card); border: 1px solid var(--border);
-      border-radius: 12px; padding: 20px; margin-bottom: 16px;
-      box-shadow: 0 1px 3px rgba(0,0,0,0.04);
-    }
-    .form-group { margin-bottom: 14px; }
-    label { display: block; font-size: 0.875rem; font-weight: 600; margin-bottom: 6px; color: var(--muted); }
-    input[type="password"], input[type="text"], select {
-      width: 100%; padding: 10px 12px; border: 1px solid var(--border);
-      border-radius: 8px; font-size: 1rem; background: #fff;
-    }
-    button {
-      background: var(--primary); color: #fff; border: none;
-      padding: 10px 16px; border-radius: 8px; font-size: 0.95rem;
-      font-weight: 600; cursor: pointer; transition: background 0.15s;
-    }
-    button:hover { background: var(--primary-hover); }
-    button.secondary { background: #e2e8f0; color: var(--text); }
-    button.secondary:hover { background: #cbd5e1; }
-    .nav-tabs { display: flex; gap: 8px; margin-bottom: 16px; }
-    .nav-tabs button { flex: 1; background: #e2e8f0; color: var(--text); }
-    .nav-tabs button.active { background: var(--primary); color: #fff; }
-    .chip-group { display: flex; flex-wrap: wrap; gap: 8px; }
-    .chip {
-      padding: 6px 12px; border-radius: 999px; border: 1px solid var(--border);
-      background: #fff; color: var(--text); font-size: 0.85rem; cursor: pointer;
-    }
-    .chip.active { background: var(--primary); color: #fff; border-color: var(--primary); }
-    .badge {
-      display: inline-block; padding: 2px 8px; border-radius: 6px;
-      font-size: 0.75rem; font-weight: 600; background: var(--badge-bg); color: var(--badge-text);
-      margin-right: 4px;
-    }
-    .flashcard {
-      text-align: center; padding: 40px 20px; min-height: 220px;
-      display: flex; flex-direction: column; justify-content: center; align-items: center;
-      cursor: pointer; user-select: none;
-    }
-    .flashcard .en { font-size: 2rem; font-weight: 700; margin-bottom: 12px; }
-    .flashcard .ja { font-size: 1.25rem; color: var(--primary); font-weight: 600; }
-    .word-item {
-      display: flex; justify-content: space-between; align-items: center;
-      padding: 12px 0; border-bottom: 1px solid var(--border); gap: 12px;
-    }
-    .word-item:last-child { border-bottom: none; }
-    .word-en { font-weight: 700; font-size: 1.05rem; }
-    .word-ja { color: #334155; font-size: 0.95rem; }
-    .hidden-ja { filter: blur(6px); cursor: pointer; user-select: none; }
-    .hidden-ja.revealed { filter: none; }
-    .hidden { display: none !important; }
-    .error { color: #dc2626; font-size: 0.875rem; margin-top: 8px; }
-  </style>
-</head>
-<body>
-<div class="container">
-  <header>
-    <h1>📘 英単語帳</h1>
-    <span id="wordCountBadge" class="badge hidden">0語</span>
-  </header>
-
-  <!-- パスワード解除画面 -->
-  <div id="unlockView" class="card">
-    <h2 style="font-size:1.1rem; margin-bottom:12px;">データのロック解除</h2>
-    <div class="form-group">
-      <label for="passwordInput">パスワードを入力してください</label>
-      <input type="password" id="passwordInput" placeholder="パスワード" />
-    </div>
-    <button id="unlockBtn">読み込む</button>
-    <p id="unlockError" class="error"></p>
-  </div>
-
-  <!-- メイン画面 -->
-  <div id="mainView" class="hidden">
-    <div class="nav-tabs">
-      <button id="tabHome" class="active">🎯 出題・テスト</button>
-      <button id="tabList">📖 単語一覧・流し見</button>
-    </div>
-
-    <!-- ホーム・出題設定 -->
-    <div id="homeSection">
-      <div class="card">
-        <div class="form-group">
-          <label>単語帳の選択</label>
-          <select id="deckSelect">
-            <option value="all">すべて（単語帳1 + 単語帳2）</option>
-            <option value="deck1">単語帳 1（data.js）</option>
-            <option value="deck2">単語帳 2（data2_2.js）</option>
-          </select>
-        </div>
-
-        <div class="form-group">
-          <label>品詞フィルター（自動判定）</label>
-          <div class="chip-group" id="homePosChips">
-            <button type="button" class="chip active" data-pos="all">すべて</button>
-            <button type="button" class="chip" data-pos="noun">名詞・その他</button>
-            <button type="button" class="chip" data-pos="verb">動詞</button>
-            <button type="button" class="chip" data-pos="adj">形容詞</button>
-            <button type="button" class="chip" data-pos="adv">副詞</button>
-            <button type="button" class="chip" data-pos="idiom">熟語</button>
-          </div>
-        </div>
-
-        <div style="display:flex; gap:10px; margin-top:16px;">
-          <button id="startQuizBtn" style="flex:1;">スタート（シャッフル）</button>
-          <button id="startOrderBtn" class="secondary">順番通り</button>
-        </div>
-        <p id="filterCountInfo" style="margin-top:10px; font-size:0.85rem; color:var(--muted);"></p>
-      </div>
-
-      <!-- フラッシュカードエリア -->
-      <div id="quizArea" class="hidden">
-        <div class="card flashcard" id="flashcardBox">
-          <div id="cardProgress" style="font-size:0.8rem; color:var(--muted); margin-bottom:8px;">1 / 10</div>
-          <div id="cardPosBadges" style="margin-bottom:8px;"></div>
-          <div class="en" id="cardEn">apple</div>
-          <div class="ja hidden" id="cardJa">りんご</div>
-          <div style="margin-top:20px; font-size:0.8rem; color:var(--muted);">カードをタップして意味を表示</div>
-        </div>
-        <div style="display:flex; gap:10px;">
-          <button id="prevCardBtn" class="secondary" style="flex:1;">← 前へ</button>
-          <button id="nextCardBtn" style="flex:1;">次へ →</button>
-        </div>
-      </div>
-    </div>
-
-    <!-- 単語一覧・流し見 -->
-    <div id="listSection" class="hidden">
-      <div class="card">
-        <div class="form-group">
-          <label>品詞で絞り込み</label>
-          <div class="chip-group" id="listPosChips">
-            <button type="button" class="chip active" data-pos="all">すべて</button>
-            <button type="button" class="chip" data-pos="noun">名詞・その他</button>
-            <button type="button" class="chip" data-pos="verb">動詞</button>
-            <button type="button" class="chip" data-pos="adj">形容詞</button>
-            <button type="button" class="chip" data-pos="adv">副詞</button>
-            <button type="button" class="chip" data-pos="idiom">熟語</button>
-          </div>
-        </div>
-        <div style="display:flex; gap:10px; align-items:center; margin-top:12px;">
-          <input type="text" id="searchInput" placeholder="英単語・日本語で検索..." />
-          <button type="button" id="toggleMaskBtn" class="secondary" style="white-space:nowrap;">意味を隠す</button>
-        </div>
-      </div>
-
-      <div class="card" id="wordListContainer"></div>
-    </div>
-  </div>
-</div>
-
-<!-- 暗号化データ読み込み -->
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="英単語帳">
+<meta name="theme-color" content="#eef0e8">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="manifest" href="manifest.json">
+<title>英単語帳</title>
+<style>
+:root{--bg:#eef0e8;--panel:#f7f8f3;--ink:#2f3a34;--sub:#6b776f;--line:#d5d9cc;--acc:#5b7f6a;--accbg:#dfe9e2;--bad:#b0634f;--badbg:#f2e1dc}
+@media(prefers-color-scheme:dark){:root{--bg:#1f2622;--panel:#273029;--ink:#dde4dd;--sub:#97a49b;--line:#38443b;--acc:#8fb89d;--accbg:#2f4136;--bad:#e09882;--badbg:#44302a}}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:20px/1.6 "Hiragino Sans","Hiragino Kaku Gothic ProN",system-ui,sans-serif;-webkit-text-size-adjust:100%}
+#app{max-width:720px;margin:0 auto;padding:max(20px,env(safe-area-inset-top)) 20px max(32px,env(safe-area-inset-bottom))}
+h1{font-size:28px;margin:8px 0 20px}h2{font-size:22px;margin:24px 0 10px}
+label{display:block;color:var(--sub);font-size:16px;margin:18px 0 6px}
+select,input[type=text],input[type=password],input[type=number],input[type=search]{width:100%;font:inherit;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink)}
+button{display:inline-flex;align-items:center;justify-content:center;font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:10px;min-height:56px;padding:10px 16px;cursor:pointer;width:100%;text-align:center}
+button:active{background:var(--accbg)}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+button:disabled{opacity:.4;cursor:default}
+button.main{background:var(--acc);color:var(--bg);border-color:var(--acc)}
+button.sub-main{margin-top:12px;border-color:var(--acc);color:var(--acc);font-weight:600}
+button.unk{color:var(--sub)}
+button.hbtn{min-height:44px;font-size:17px;color:var(--acc);border-color:var(--acc);background:transparent}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}
+.row{display:flex;gap:12px;margin-top:16px}
+.range-box{display:flex;align-items:center;gap:10px;margin-top:10px}
+.range-box[hidden]{display:none}
+.range-box input{text-align:center}
+.range-box span{color:var(--sub)}
+.head{display:flex;justify-content:space-between;align-items:center;color:var(--sub);font-size:16px;gap:12px}
+.head button{width:auto;min-height:44px}
+.bar{height:4px;background:var(--line);border-radius:2px;margin:10px 0 24px}.bar i{display:block;height:100%;background:var(--acc);border-radius:2px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;min-height:240px;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;font-size:34px;padding:24px;cursor:pointer}
+.card small{font-size:15px;color:var(--sub);margin-top:16px}.card .back{font-size:28px;color:var(--acc);margin-top:14px}
+.q{font-size:30px;text-align:center;margin:12px 0 20px}
+.hint{display:inline-block;font-size:18px;color:var(--acc);font-weight:600;margin-left:6px}
+.hint-box{text-align:center;margin:0 0 16px;min-height:32px;color:var(--acc);font-weight:600;letter-spacing:.08em;font-size:22px}
+.opts{display:grid;gap:12px}
+.opts button{text-align:left}
+.opts button.unk,.opts button.hbtn{text-align:center}
+.ok{background:var(--accbg)!important;border-color:var(--acc)!important}
+.ng{background:var(--badbg)!important;border-color:var(--bad)!important}
+.msg{margin-top:16px;text-align:center;font-size:17px}.msg b{color:var(--acc)}.msg.bad{color:var(--bad)}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:12px}.cols div{display:grid;gap:10px;align-content:start}
+.cols button{min-height:64px;font-size:18px}.cols .sel{border-color:var(--acc);border-width:2px;background:var(--accbg)}
+.cols button:disabled{opacity:.3}.cols .flash{background:var(--badbg)}
+.list{background:var(--panel);border:1px solid var(--line);border-radius:12px}
+.list>div{display:flex;justify-content:space-between;gap:12px;padding:14px 16px;border-bottom:1px solid var(--line);align-items:flex-start}
+.list>div:last-child{border:0}.list span{color:var(--sub);font-size:17px}
+.list .x{width:auto;min-height:40px;padding:4px 12px;font-size:15px;flex-shrink:0}
+.list .x.on{background:var(--badbg);border-color:var(--bad);color:var(--bad)}
+.num{display:inline-block;font-size:13px;color:var(--acc);background:var(--accbg);padding:1px 7px;border-radius:6px;margin-right:8px;vertical-align:middle;font-weight:600}
+.pos-tag{display:inline-block;font-size:12px;color:var(--sub);border:1px solid var(--line);padding:0 6px;border-radius:5px;margin-left:6px;vertical-align:middle}
+.pos-chips{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 12px}
+.pos-chips button{width:auto;min-height:38px;padding:4px 12px;font-size:14px;border-radius:999px}
+.pos-chips button.on{background:var(--acc);color:var(--bg);border-color:var(--acc)}
+.ls-range{display:flex;align-items:center;gap:8px;margin-top:12px}
+.ls-range input{text-align:center;padding:8px 10px;font-size:17px}
+.ls-range span{color:var(--sub);font-size:16px}
+.ls-range button{width:auto;min-height:44px;padding:6px 12px;font-size:15px;flex-shrink:0}
+.tabs{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin:10px 0}
+.tabs button{min-height:42px;font-size:15px;padding:6px 8px}
+.tabs button.on{background:var(--acc);color:var(--bg);border-color:var(--acc)}
+.ls-search{margin-bottom:12px;font-size:17px;padding:10px 14px}
+.mask-wrap{cursor:pointer;border-radius:6px;transition:background .15s}
+.masked{color:transparent!important;background:var(--line);border-radius:6px;user-select:none}
+.masked *{visibility:hidden}
+.note{font-size:14px;line-height:1.6;color:var(--sub);margin-top:8px;text-align:left;font-weight:400}
+.card .note{max-width:520px;margin-top:12px}
+.ans-note{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-top:14px}
+.ans-note .note{margin-top:0}
+.score{font-size:44px;text-align:center;margin:20px 0}
+.box{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px;margin-top:12px}
+.pw-row{display:flex;gap:8px}
+.pw-row button{width:auto;min-height:48px;padding:0 14px;font-size:16px;flex-shrink:0}
+.chk{display:flex;align-items:center;gap:10px;margin-top:14px;font-size:16px;color:var(--sub);cursor:pointer}
+.chk input{width:20px;height:20px;accent-color:var(--acc)}
+.saved-list{display:grid;gap:10px;margin-bottom:18px;padding-bottom:18px;border-bottom:1px solid var(--line)}
+.saved-item{display:flex;gap:8px}
+.saved-item button.main{flex:1}
+.saved-item button.del{width:auto;padding:0 14px;font-size:15px;color:var(--sub)}
+</style></head><body><main id="app"></main>
 <script src="data.js"></script>
+<script src="data2.js"></script>
 <script src="data2_2.js"></script>
-
 <script>
-  // PBKDF2反復回数（既存の暗号化設定に合わせて調整してください）
-  const PBKDF2_ITERATIONS = 100000;
+const app=document.getElementById('app');
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const shuffle=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
+const norm=s=>String(s).replace(/\u3000/g,' ').trim().replace(/\s+/g,' ').toLowerCase();
 
-  let allWords = [];
-  let currentDeckFilter = 'all';
-  let homePosFilter = 'all';
-  let listPosFilter = 'all';
-  let maskJa = false;
+const POS_NAMES={noun:'名詞',verb:'動詞',adj:'形容詞',adv:'副詞',idiom:'熟語'};
+function detectPOS(en,ja){
+  const tags=new Set();
+  const cleanEn=String(en||'').trim();
+  const cleanJa=String(ja||'').trim();
+  if(cleanEn.includes(' '))tags.add('idiom');
+  if(!cleanEn.includes(' ')&&cleanEn.toLowerCase().endsWith('ly')&&cleanEn.length>4)tags.add('adv');
+  const parts=cleanJa.replace(/（.*?）|\(.*?\)/g,'').split(/[、,，;；/／・\n]+/).map(s=>s.trim()).filter(Boolean);
+  for(const m of parts){
+    let hit=false;
+    if(/(に|く|して|として|ながら)$/.test(m)&&!/(いく|くる|する|にくい|やすい)$/.test(m)){tags.add('adv');hit=true}
+    if(/(い|な|の|的)$/.test(m)&&!/(思い|違い|払い|扱い|戦い|出会い|笑い|願い)$/.test(m)){tags.add('adj');hit=true}
+    if(/[うくぐすつぬぶむる]$/.test(m)){tags.add('verb');hit=true}
+    if(!hit&&!tags.has('idiom'))tags.add('noun');
+  }
+  if(!tags.size)tags.add('noun');
+  return[...tags];
+}
 
-  let quizQueue = [];
-  let quizIndex = 0;
+const PWS_KEY='vocab_saved_pws_v2';
+const LEGACY_PW_KEY='vocab_saved_pw_v1';
+let W=[],byId={},NOTES={},BOOK_ID='1',BOOK_TITLE='英単語帳';
+let store={};
 
-  const POS_LABELS = {
-    idiom: '熟語',
-    adv: '副詞',
-    adj: '形容詞',
-    verb: '動詞',
-    noun: '名詞・他'
+const wrongKey=id=>id==='1'?'wrong':'wrong_'+id;
+function loadWrong(id){
+  try{store=JSON.parse(localStorage.getItem(wrongKey(id))||'{}')}catch(e){store={}}
+}
+const save=()=>{try{localStorage.setItem(wrongKey(BOOK_ID),JSON.stringify(store))}catch(e){}};
+
+function getSavedPws(){
+  let map={};
+  try{map=JSON.parse(localStorage.getItem(PWS_KEY)||'{}')}catch(e){}
+  try{
+    const old=localStorage.getItem(LEGACY_PW_KEY);
+    if(old&&!map['1']){map['1']={pw:old,title:'単語帳 1'};localStorage.setItem(PWS_KEY,JSON.stringify(map))}
+  }catch(e){}
+  return map;
+}
+function savePw(id,pw,title){
+  const map=getSavedPws();
+  map[id]={pw,title};
+  try{localStorage.setItem(PWS_KEY,JSON.stringify(map))}catch(e){}
+}
+function removePw(id){
+  const map=getSavedPws();
+  delete map[id];
+  try{localStorage.setItem(PWS_KEY,JSON.stringify(map))}catch(e){}
+}
+
+function getDatasets(){
+  const list=[];
+  if(window.ENC_DATA)list.push({id:'1',enc:window.ENC_DATA,defTitle:'単語帳 1'});
+  if(window.ENC_DATA2)list.push({id:'2',enc:window.ENC_DATA2,defTitle:'単語帳 2'});
+  return list;
+}
+
+async function decryptData(encObj,password){
+  const fromB64=b64=>{const bin=atob(b64),u8=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u8[i]=bin.charCodeAt(i);return u8};
+  const enc=new TextEncoder(),dec=new TextDecoder();
+  const km=await crypto.subtle.importKey('raw',enc.encode(password),'PBKDF2',false,['deriveKey']);
+  const key=await crypto.subtle.deriveKey({name:'PBKDF2',salt:fromB64(encObj.s),iterations:100000,hash:'SHA-256'},km,{name:'AES-GCM',length:256},false,['decrypt']);
+  const buf=await crypto.subtle.decrypt({name:'AES-GCM',iv:fromB64(encObj.iv)},key,fromB64(encObj.ct));
+  return JSON.parse(dec.decode(buf));
+}
+
+async function tryMatchPassword(password){
+  for(const ds of getDatasets()){
+    try{
+      const data=await decryptData(ds.enc,password);
+      return{id:ds.id,title:data.t||ds.defTitle,data};
+    }catch(e){}
+  }
+  throw new Error('mismatch');
+}
+
+function applyUnlocked(id,title,obj){
+  BOOK_ID=id;
+  BOOK_TITLE=title||'英単語帳';
+  W=(obj.w||[]).map((x,i)=>{
+    const en=String(x.en||''),ja=String(x.ja||'');
+    return{id:Number(x.id)||(i+1),en,ja,pos:detectPOS(en,ja)};
+  }).filter(x=>x.en&&x.ja);
+  byId=Object.fromEntries(W.map(w=>[w.id,w]));
+  NOTES=(obj.n&&typeof obj.n==='object')?obj.n:{};
+  loadWrong(id);
+}
+
+function lockScreen(errMsg){
+  const datasets=getDatasets();
+  if(!datasets.length){
+    app.innerHTML=`<h1>英単語帳</h1><div class="box"><p style="margin:0">データファイル（data.js）が見つかりません。同じフォルダに置いてください。</p></div>`;
+    return;
+  }
+  const savedMap=getSavedPws();
+  const savedItems=datasets.filter(ds=>savedMap[ds.id]);
+
+  app.innerHTML=`<h1>英単語帳</h1>
+  <div class="box">
+    ${savedItems.length?`<label style="margin-top:0">記憶済みの単語帳を開く</label>
+    <div class="saved-list">${savedItems.map(ds=>`<div class="saved-item">
+      <button class="main" data-open="${ds.id}">${esc(savedMap[ds.id].title||ds.defTitle)}</button>
+      <button class="del" data-del="${ds.id}">解除</button>
+    </div>`).join('')}</div>`:''}
+    <label for="pw" style="margin-top:0">${savedItems.length?'別のパスワードで開く':'パスワードを入力してください'}</label>
+    <div class="pw-row">
+      <input type="password" id="pw" placeholder="パスワード" autocapitalize="off" autocorrect="off" spellcheck="false">
+      <button type="button" id="tgl">表示</button>
+    </div>
+    <label class="chk"><input type="checkbox" id="rem" checked>この端末にパスワードを記憶する</label>
+    <div class="row"><button class="main" id="unlock">ロック解除</button></div>
+    <div id="pmsg" class="msg bad">${errMsg?esc(errMsg):''}</div>
+  </div>`;
+
+  app.querySelectorAll('[data-open]').forEach(b=>b.onclick=async()=>{
+    const id=b.dataset.open;
+    const ds=datasets.find(x=>x.id===id);
+    const info=savedMap[id];
+    if(!ds||!info)return;
+    b.disabled=true;
+    try{
+      const data=await decryptData(ds.enc,info.pw);
+      applyUnlocked(id,data.t||info.title||ds.defTitle,data);
+      home();
+    }catch(e){
+      removePw(id);
+      lockScreen('パスワードが変更されたため再入力が必要です');
+    }
+  });
+  app.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{
+    removePw(b.dataset.del);
+    lockScreen();
+  });
+
+  const pw=document.getElementById('pw'),tgl=document.getElementById('tgl'),rem=document.getElementById('rem'),btn=document.getElementById('unlock'),pmsg=document.getElementById('pmsg');
+  if(!savedItems.length)pw.focus();
+  tgl.onclick=()=>{
+    const isPw=pw.type==='password';
+    pw.type=isPw?'text':'password';
+    tgl.textContent=isPw?'隠す':'表示';
   };
-
-  /**
-   * 英語(en)と日本語意味(ja)から品詞を自動判定（複数ヒット対応）
-   */
-  function detectPOS(en, ja) {
-    const tags = new Set();
-    const cleanEn = (en || '').trim();
-    const cleanJa = (ja || '').trim();
-
-    // 1. 熟語・フレーズ判定（スペースを含む）
-    if (cleanEn.includes(' ')) {
-      tags.add('idiom');
+  const tryUnlock=async()=>{
+    const val=pw.value.trim();
+    if(!val)return;
+    btn.disabled=true;pmsg.textContent='確認中...';pmsg.className='msg';
+    try{
+      const hit=await tryMatchPassword(val);
+      applyUnlocked(hit.id,hit.title,hit.data);
+      if(rem.checked)savePw(hit.id,val,hit.title);
+      else removePw(hit.id);
+      home();
+    }catch(e){
+      pmsg.textContent='パスワードが違います';pmsg.className='msg bad';
+      btn.disabled=false;pw.select();
     }
+  };
+  btn.onclick=tryUnlock;
+  pw.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();tryUnlock()}};
+}
 
-    // 英語が -ly で終わる場合は副詞候補
-    if (!cleanEn.includes(' ') && cleanEn.toLowerCase().endsWith('ly') && cleanEn.length > 4) {
-      tags.add('adv');
-    }
-
-    // 日本語の意味を区切り文字で分割して個別に判定
-    const meanings = cleanJa
-      .replace(/（.*?）|\(.*?\)/g, '') // 括弧内の補足を一時除外
-      .split(/[、,，;；/／・\n]+/)
-      .map(s => s.trim())
-      .filter(Boolean);
-
-    for (const m of meanings) {
-      let matched = false;
-
-      // 副詞パターン：「〜に」「〜く」「〜して」「〜として」
-      if (/(に|く|して|として|ながら)$/.test(m) && !/(いく|くる|する|にくい|やすい)$/.test(m)) {
-        tags.add('adv');
-        matched = true;
+async function boot(){
+  const datasets=getDatasets();
+  if(!datasets.length)return lockScreen();
+  const savedMap=getSavedPws();
+  const savedIds=Object.keys(savedMap);
+  if(savedIds.length===1){
+    const id=savedIds[0];
+    const ds=datasets.find(x=>x.id===id);
+    if(ds){
+      try{
+        const data=await decryptData(ds.enc,savedMap[id].pw);
+        applyUnlocked(id,data.t||savedMap[id].title||ds.defTitle,data);
+        return home();
+      }catch(e){
+        removePw(id);
       }
-
-      // 形容詞パターン：「〜い」「〜な」「〜の」「〜的」
-      if (/(い|な|の|的)$/.test(m) && !/(思い|違い|払い|扱い|戦い|出会い|笑い|願い)$/.test(m)) {
-        tags.add('adj');
-        matched = true;
-      }
-
-      // 動詞パターン：ウ段（う・く・ぐ・す・つ・ぬ・ぶ・む・る）で終わる
-      if (/[うくぐすつぬぶむる]$/.test(m)) {
-        tags.add('verb');
-        matched = true;
-      }
-
-      // 上記いずれにも当てはまらない意味が含まれる場合は名詞・その他
-      if (!matched && !tags.has('idiom')) {
-        tags.add('noun');
-      }
-    }
-
-    if (tags.size === 0) {
-      tags.add('noun');
-    }
-    return Array.from(tags);
-  }
-
-  /**
-   * Base64文字列をUint8Arrayに変換
-   */
-  function b64ToBytes(b64) {
-    const bin = atob(b64);
-    const bytes = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-    return bytes;
-  }
-
-  /**
-   * Web Crypto API (PBKDF2 + AES-GCM) によるデータ復号
-   */
-  async function decryptPayload(encObj, password) {
-    if (!encObj || !encObj.ct) return [];
-    const salt = b64ToBytes(encObj.s);
-    const iv = b64ToBytes(encObj.iv);
-    const ct = b64ToBytes(encObj.ct);
-
-    const enc = new TextEncoder();
-    const keyMaterial = await crypto.subtle.importKey(
-      'raw', enc.encode(password), { name: 'PBKDF2' }, false, ['deriveKey']
-    );
-    const key = await crypto.subtle.deriveKey(
-      { name: 'PBKDF2', salt, iterations: PBKDF2_ITERATIONS, hash: 'SHA-256' },
-      keyMaterial,
-      { name: 'AES-GCM', length: 256 },
-      false,
-      ['decrypt']
-    );
-    const decryptedBuffer = await crypto.subtle.decrypt(
-      { name: 'AES-GCM', iv }, key, ct
-    );
-    const jsonStr = new TextDecoder().decode(decryptedBuffer);
-    return JSON.parse(jsonStr);
-  }
-
-  /**
-   * 復号実行とデータ正規化
-   */
-  async function handleUnlock() {
-    const pw = document.getElementById('passwordInput').value;
-    const errEl = document.getElementById('unlockError');
-    errEl.textContent = '';
-
-    try {
-      const list1 = window.ENC_DATA ? await decryptPayload(window.ENC_DATA, pw) : [];
-      const list2 = window.ENC_DATA2 ? await decryptPayload(window.ENC_DATA2, pw) : [];
-
-      const normalize = (items, deckId) => items.map((item, idx) => {
-        const en = item.en || item.word || item.q || '';
-        const ja = item.ja || item.meaning || item.a || '';
-        return {
-          id: `${deckId}-${idx}`,
-          deck: deckId,
-          en,
-          ja,
-          pos: detectPOS(en, ja)
-        };
-      });
-
-      allWords = [...normalize(list1, 'deck1'), ...normalize(list2, 'deck2')];
-
-      if (allWords.length === 0) {
-        errEl.textContent = 'データが見つかりませんでした。';
-        return;
-      }
-
-      document.getElementById('unlockView').classList.add('hidden');
-      document.getElementById('mainView').classList.remove('hidden');
-      const badge = document.getElementById('wordCountBadge');
-      badge.textContent = `全 ${allWords.length} 語`;
-      badge.classList.remove('hidden');
-
-      updateFilterCount();
-      renderWordList();
-    } catch (e) {
-      console.error(e);
-      errEl.textContent = 'パスワードが正しくないか、復号に失敗しました。';
     }
   }
+  lockScreen();
+}
 
-  function getFilteredWords(deck, pos, keyword = '') {
-    return allWords.filter(w => {
-      if (deck !== 'all' && w.deck !== deck) return false;
-      if (pos !== 'all' && !w.pos.includes(pos)) return false;
-      if (keyword) {
-        const kw = keyword.toLowerCase();
-        if (!w.en.toLowerCase().includes(kw) && !w.ja.includes(kw)) return false;
-      }
-      return true;
+let S={},last={rng:'',pos:'all',dir:'ej',from:1,to:100};
+const getNote=w=>NOTES&&(NOTES[w.id]||NOTES[String(w.id).padStart(3,'0')]||NOTES[String(Number(w.id))]);
+const nt=w=>{const t=getNote(w);return t?`<div class="note">${esc(t)}</div>`:''};
+const ansNt=w=>{const t=getNote(w);return t?`<div class="ans-note"><div class="note">${esc(t)}</div></div>`:''};
+const initHint=w=>{
+  const same=W.filter(x=>x.id!==w.id&&x.ja.trim()===w.ja.trim());
+  if(!same.length)return'';
+  let len=1;
+  while(len<w.en.length&&same.some(x=>x.en.slice(0,len).toLowerCase()===w.en.slice(0,len).toLowerCase()))len++;
+  return`<span class="hint">（頭文字: ${esc(w.en.slice(0,len))}〜）</span>`;
+};
+const makeMask=(en,rev)=>{
+  let shown=0;
+  return[...en].map(ch=>{
+    if(!/[a-zA-Z]/.test(ch))return ch===' '?' / ':ch;
+    shown++;
+    return shown<=rev?ch:'_';
+  }).join(' ');
+};
+const TEST_MODES={fc:'フラッシュカード',qz:'4択クイズ',ty:'日→英 入力',mt:'マッチング'};
+const MODES={...TEST_MODES,ls:'単語一覧・流し見'};
+
+function home(){
+  if(!W.length)return lockScreen();
+  const maxId=W.reduce((m,w)=>Math.max(m,w.id),0);
+  const cnt=(lo,hi)=>W.filter(w=>w.id>=lo&&w.id<=hi).length;
+  const opt=(lo,hi,t)=>{const c=cnt(lo,hi);return`<option value="${lo}-${hi}"${c?'':' disabled'}>${t}${c?'':'(未登録)'}</option>`};
+  const n=Object.keys(store).filter(i=>byId[i]).length;
+  const useUnits=BOOK_ID==='1';
+  let unitHtml='';
+  if(useUnits){
+    let r50='',un='';
+    const units=Math.max(1,Math.ceil(maxId/100));
+    for(let k=0;k<units*2;k++){const lo=k*50+1,hi=lo+49;r50+=opt(lo,hi,`${lo}〜${hi}`)}
+    for(let u=0;u<units;u++){const lo=u*100+1,hi=lo+99;un+=opt(lo,hi,`UNIT ${u+1} 全部(${lo}〜${hi})`)}
+    unitHtml=`<optgroup label="UNIT(100問)">${un}</optgroup><optgroup label="50問ずつ">${r50}</optgroup>`;
+  }
+  const posCnt=p=>W.filter(w=>w.pos.includes(p)).length;
+  app.innerHTML=`<div class="head"><span>全${W.length}語</span><button id="lk">単語帳切替・ロック</button></div>
+  <h1>${esc(BOOK_TITLE)}</h1>
+  <label for="rng">出題範囲(テストはランダム・一覧は番号順)</label><select id="rng">
+  <option value="all">${W.length}問 全部</option>
+  <option value="custom">番号を指定（開始〜終了）</option>
+  <option value="wrong">間違えた問題のみ(${n}語)</option>
+  ${unitHtml}</select>
+  <div class="range-box" id="cbox" hidden>
+    <input type="number" id="rfrom" min="1" max="${maxId}" value="${last.from}" aria-label="開始番号">
+    <span>〜</span>
+    <input type="number" id="rto" min="1" max="${maxId}" value="${last.to}" aria-label="終了番号">
+  </div>
+  <label for="pos">品詞で絞り込み（自動判定）</label>
+  <select id="pos">
+    <option value="all">すべての品詞</option>
+    <option value="noun">名詞のみ (${posCnt('noun')}語)</option>
+    <option value="verb">動詞のみ (${posCnt('verb')}語)</option>
+    <option value="adj">形容詞のみ (${posCnt('adj')}語)</option>
+    <option value="adv">副詞のみ (${posCnt('adv')}語)</option>
+    <option value="idiom">熟語のみ (${posCnt('idiom')}語)</option>
+  </select>
+  <label for="dir">出題の向き(フラッシュカード・クイズ)</label>
+  <select id="dir"><option value="ej">英語 → 日本語</option><option value="je">日本語 → 英語</option></select>
+  <div class="grid">${Object.entries(TEST_MODES).map(([k,v])=>`<button class="main" data-m="${k}">${v}</button>`).join('')}</div>
+  <button class="sub-main" data-m="ls">単語一覧・流し見</button>
+  <h2>間違えた問題</h2><button id="rv">一覧を見る(${n}語)</button>`;
+  document.getElementById('lk').onclick=()=>{
+    W=[];byId={};NOTES={};
+    lockScreen();
+  };
+  const r=document.getElementById('rng'),pSel=document.getElementById('pos'),d=document.getElementById('dir'),cb=document.getElementById('cbox'),rf=document.getElementById('rfrom'),rt=document.getElementById('rto');
+  if(last.rng&&[...r.options].some(o=>o.value===last.rng))r.value=last.rng;
+  pSel.value=last.pos||'all';
+  d.value=last.dir;
+  const syncBox=()=>{cb.hidden=r.value!=='custom'};
+  r.onchange=syncBox;syncBox();
+  app.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{
+    let from=Math.max(1,parseInt(rf.value,10)||1),to=Math.min(maxId,parseInt(rt.value,10)||100);
+    if(from>to)[from,to]=[to,from];
+    last={rng:r.value,pos:pSel.value,dir:d.value,from,to};
+    let pool;
+    if(r.value==='all')pool=W;
+    else if(r.value==='wrong')pool=Object.keys(store).map(Number).filter(i=>byId[i]).map(i=>byId[i]);
+    else if(r.value==='custom')pool=W.filter(w=>w.id>=from&&w.id<=to);
+    else{const[a,z]=r.value.split('-').map(Number);pool=W.filter(w=>w.id>=a&&w.id<=z)}
+    if(pSel.value!=='all')pool=pool.filter(w=>w.pos.includes(pSel.value));
+    if(!pool.length){alert(r.value==='wrong'?'該当する間違えた問題がありません':'この範囲・品詞に問題がありません');return}
+    const isList=b.dataset.m==='ls';
+    start(b.dataset.m,pool,d.value,!isList,r.value==='wrong',pSel.value)});
+  document.getElementById('rv').onclick=review;
+}
+
+function start(mode,pool,dir,shuf,fromWrong,initPos='all'){
+  if((mode==='qz')&&W.length<4){alert('4択には4語以上のデータが必要です');return}
+  const ordered=shuf?shuffle(pool):[...pool].sort((a,b)=>a.id-b.id);
+  S={mode,list:ordered,i:0,ok:0,wrong:[],dir,fromWrong,shuf,initPos};
+  run();
+}
+const run=()=>({fc,qz,ty,mt,ls})[S.mode]();
+function head(){return`<div class="head"><span>${MODES[S.mode]} ${Math.min(S.i+1,S.list.length)} / ${S.list.length}</span><button onclick="home()">終了</button></div><div class="bar"><i style="width:${S.i/S.list.length*100}%"></i></div>`}
+function mark(w,ok){
+  if(ok){S.ok++;if(S.fromWrong){delete store[w.id];save()}}
+  else{if(!S.wrong.includes(w.id))S.wrong.push(w.id);store[w.id]=(store[w.id]||0)+1;save()}
+}
+
+function ls(){
+  const maxId=W.reduce((m,w)=>Math.max(m,w.id),0);
+  const base=S.fromWrong?S.list:[...W].sort((a,b)=>a.id-b.id);
+  const initSub=!S.fromWrong&&S.list.length>0&&S.list.length<W.length&&S.initPos==='all';
+  let fromVal=initSub?String(S.list[0].id):'';
+  let toVal=initSub?String(S.list[S.list.length-1].id):'';
+  let mask='none',q='',posFilter=S.initPos||'all';
+  app.innerHTML=`<div class="head"><span id="lscnt">単語一覧・流し見（${S.list.length}語）</span><button onclick="home()">戻る</button></div>
+  <div class="ls-range">
+    <input type="number" id="lsfrom" min="1" max="${maxId}" value="${fromVal}" placeholder="開始(1)" aria-label="開始番号">
+    <span>〜</span>
+    <input type="number" id="lsto" min="1" max="${maxId}" value="${toVal}" placeholder="終了(${maxId})" aria-label="終了番号">
+    <button id="lsall">全範囲</button>
+  </div>
+  <div class="pos-chips" id="lspos">
+    <button class="${posFilter==='all'?'on':''}" data-p="all">すべて</button>
+    <button class="${posFilter==='noun'?'on':''}" data-p="noun">名詞</button>
+    <button class="${posFilter==='verb'?'on':''}" data-p="verb">動詞</button>
+    <button class="${posFilter==='adj'?'on':''}" data-p="adj">形容詞</button>
+    <button class="${posFilter==='adv'?'on':''}" data-p="adv">副詞</button>
+    <button class="${posFilter==='idiom'?'on':''}" data-p="idiom">熟語</button>
+  </div>
+  <div class="tabs">
+    <button class="on" data-mk="none">すべて表示</button>
+    <button data-mk="ja">意味を隠す</button>
+    <button data-mk="en">英語を隠す</button>
+  </div>
+  <input type="search" class="ls-search" id="lsq" placeholder="番号（例: 120）や単語で絞り込み">
+  <div id="lsbox"></div>`;
+  const box=document.getElementById('lsbox'),inp=document.getElementById('lsq'),cntEl=document.getElementById('lscnt');
+  const fInp=document.getElementById('lsfrom'),tInp=document.getElementById('lsto');
+  const render=()=>{
+    const f=parseInt(fromVal,10),t=parseInt(toVal,10);
+    const s=q.trim().toLowerCase();
+    const items=base.filter(w=>{
+      if(!isNaN(f)&&w.id<f)return false;
+      if(!isNaN(t)&&w.id>t)return false;
+      if(posFilter!=='all'&&!w.pos.includes(posFilter))return false;
+      if(!s)return true;
+      if(/^\d+$/.test(s))return String(w.id)===s||String(w.id).padStart(3,'0').includes(s);
+      return w.en.toLowerCase().includes(s)||w.ja.includes(s)||(getNote(w)||'').includes(s);
     });
-  }
-
-  function updateFilterCount() {
-    const targets = getFilteredWords(currentDeckFilter, homePosFilter);
-    document.getElementById('filterCountInfo').textContent = `対象単語数: ${targets.length} 語`;
-  }
-
-  function startQuiz(shuffle) {
-    const targets = getFilteredWords(currentDeckFilter, homePosFilter);
-    if (targets.length === 0) {
-      alert('該当する単語がありません。フィルター条件を変更してください。');
-      return;
-    }
-    quizQueue = [...targets];
-    if (shuffle) {
-      for (let i = quizQueue.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [quizQueue[i], quizQueue[j]] = [quizQueue[j], quizQueue[i]];
-      }
-    }
-    quizIndex = 0;
-    document.getElementById('quizArea').classList.remove('hidden');
-    renderCard();
-  }
-
-  function renderCard() {
-    const item = quizQueue[quizIndex];
-    document.getElementById('cardProgress').textContent = `${quizIndex + 1} / ${quizQueue.length}`;
-    document.getElementById('cardEn').textContent = item.en;
-    const jaEl = document.getElementById('cardJa');
-    jaEl.textContent = item.ja;
-    jaEl.classList.add('hidden');
-
-    const badgesEl = document.getElementById('cardPosBadges');
-    badgesEl.innerHTML = item.pos.map(p => `<span class="badge">${POS_LABELS[p] || p}</span>`).join('');
-  }
-
-  function renderWordList() {
-    const kw = document.getElementById('searchInput').value.trim();
-    const list = getFilteredWords('all', listPosFilter, kw);
-    const container = document.getElementById('wordListContainer');
-
-    if (list.length === 0) {
-      container.innerHTML = '<p style="color:var(--muted); text-align:center;">該当する単語がありません。</p>';
-      return;
-    }
-
-    container.innerHTML = list.map(w => `
-      <div class="word-item">
-        <div>
-          <div class="word-en">${escapeHtml(w.en)}</div>
-          <div style="margin-top:4px;">
-            ${w.pos.map(p => `<span class="badge">${POS_LABELS[p] || p}</span>`).join('')}
+    cntEl.textContent=`単語一覧・流し見（${items.length}語）`;
+    if(!items.length){box.innerHTML='<p style="color:var(--sub);text-align:center">該当する単語がありません。</p>';return}
+    box.innerHTML=`<div class="list">${items.map(w=>{
+      const num=String(w.id).padStart(3,'0');
+      const isBad=!!store[w.id];
+      const posBadges=w.pos.map(p=>`<span class="pos-tag">${POS_NAMES[p]||p}</span>`).join('');
+      return`<div>
+        <div style="flex:1;min-width:0">
+          <div><span class="num">${num}</span><b class="mask-wrap${mask==='en'?' masked':''}" data-tg>${esc(w.en)}</b>${posBadges}</div>
+          <div class="mask-wrap${mask==='ja'?' masked':''}" data-tg style="margin-top:4px">
+            <span>${esc(w.ja)}</span>${nt(w)}
           </div>
         </div>
-        <div class="word-ja ${maskJa ? 'hidden-ja' : ''}" onclick="this.classList.toggle('revealed')">
-          ${escapeHtml(w.ja)}
-        </div>
-      </div>
-    `).join('');
-  }
-
-  function escapeHtml(str) {
-    return String(str).replace(/[&<>"']/g, s => ({
-      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-    }[s]));
-  }
-
-  // イベントリスナー設定
-  document.getElementById('unlockBtn').addEventListener('click', handleUnlock);
-  document.getElementById('passwordInput').addEventListener('keydown', e => {
-    if (e.key === 'Enter') handleUnlock();
-  });
-
-  document.getElementById('tabHome').addEventListener('click', () => {
-    document.getElementById('tabHome').classList.add('active');
-    document.getElementById('tabList').classList.remove('active');
-    document.getElementById('homeSection').classList.remove('hidden');
-    document.getElementById('listSection').classList.add('hidden');
-  });
-
-  document.getElementById('tabList').addEventListener('click', () => {
-    document.getElementById('tabList').classList.add('active');
-    document.getElementById('tabHome').classList.remove('active');
-    document.getElementById('listSection').classList.remove('hidden');
-    document.getElementById('homeSection').classList.add('hidden');
-    renderWordList();
-  });
-
-  document.getElementById('deckSelect').addEventListener('change', e => {
-    currentDeckFilter = e.target.value;
-    updateFilterCount();
-  });
-
-  document.querySelectorAll('#homePosChips .chip').forEach(btn => {
-    btn.addEventListener('click', () => {
-      document.querySelectorAll('#homePosChips .chip').forEach(b => b.classList.remove('active'));
-      btn.classList.add('active');
-      homePosFilter = btn.dataset.pos;
-      updateFilterCount();
+        <button class="x${isBad?' on':''}" data-w="${w.id}">${isBad?'苦手中':'+苦手'}</button>
+      </div>`;
+    }).join('')}</div>`;
+    box.querySelectorAll('[data-tg]').forEach(el=>el.onclick=()=>{
+      if(mask!=='none')el.classList.toggle('masked');
     });
-  });
-
-  document.querySelectorAll('#listPosChips .chip').forEach(btn => {
-    btn.addEventListener('click', () => {
-      document.querySelectorAll('#listPosChips .chip').forEach(b => b.classList.remove('active'));
-      btn.classList.add('active');
-      listPosFilter = btn.dataset.pos;
-      renderWordList();
+    box.querySelectorAll('[data-w]').forEach(btn=>btn.onclick=()=>{
+      const id=btn.dataset.w;
+      if(store[id]){delete store[id];btn.classList.remove('on');btn.textContent='+苦手'}
+      else{store[id]=1;btn.classList.add('on');btn.textContent='苦手中'}
+      save();
     });
+  };
+  fInp.oninput=()=>{fromVal=fInp.value;render()};
+  tInp.oninput=()=>{toVal=tInp.value;render()};
+  document.getElementById('lsall').onclick=()=>{fromVal='';toVal='';fInp.value='';tInp.value='';render()};
+  document.querySelectorAll('#lspos button').forEach(b=>b.onclick=()=>{
+    posFilter=b.dataset.p;
+    document.querySelectorAll('#lspos button').forEach(x=>x.classList.toggle('on',x===b));
+    render();
   });
-
-  document.getElementById('startQuizBtn').addEventListener('click', () => startQuiz(true));
-  document.getElementById('startOrderBtn').addEventListener('click', () => startQuiz(false));
-
-  document.getElementById('flashcardBox').addEventListener('click', () => {
-    document.getElementById('cardJa').classList.toggle('hidden');
+  app.querySelectorAll('[data-mk]').forEach(b=>b.onclick=()=>{
+    mask=b.dataset.mk;
+    app.querySelectorAll('[data-mk]').forEach(x=>x.classList.toggle('on',x===b));
+    render();
   });
+  inp.oninput=()=>{q=inp.value;render()};
+  render();
+}
 
-  document.getElementById('prevCardBtn').addEventListener('click', () => {
-    if (quizIndex > 0) { quizIndex--; renderCard(); }
-  });
+function fc(){
+  const w=S.list[S.i];if(!w)return done();
+  const ej=S.dir==='ej',f=ej?w.en:w.ja,b=ej?w.ja:w.en;
+  const frontHtml=`${esc(f)}${ej?'':initHint(w)}`;
+  let rev=0;
+  app.innerHTML=head()+`<div class="card" id="c" tabindex="0"><div>${frontHtml}</div><div class="hint-box" id="hb" style="margin-top:12px;margin-bottom:0"></div><small>タップで答えを表示</small></div>${ej?'':'<div class="row" id="hr"><button class="hbtn" id="hbtn">ヒント（頭文字）</button></div>'}<div class="row" id="r" hidden><button id="no">まだ</button><button class="main" id="yes">覚えた</button></div>`;
+  const c=document.getElementById('c'),hb=document.getElementById('hb'),hbtn=document.getElementById('hbtn');
+  if(hbtn){
+    hbtn.onclick=e=>{
+      e.stopPropagation();
+      rev++;
+      hb.textContent=makeMask(w.en,rev);
+      if(rev>=w.en.replace(/[^a-zA-Z]/g,'').length)hbtn.disabled=true;
+      else hbtn.textContent=`さらにヒント（${rev+1}文字目）`;
+    };
+  }
+  const flip=()=>{
+    c.innerHTML=`<div>${frontHtml}</div><div class="back">${esc(b)}</div>${nt(w)}`;
+    document.getElementById('r').hidden=false;
+    const hr=document.getElementById('hr');if(hr)hr.hidden=true;
+    c.onclick=null;
+  };
+  c.onclick=flip;
+  document.getElementById('yes').onclick=()=>{mark(w,true);S.i++;fc()};
+  document.getElementById('no').onclick=()=>{mark(w,false);S.i++;fc()};
+}
 
-  document.getElementById('nextCardBtn').addEventListener('click', () => {
-    if (quizIndex < quizQueue.length - 1) { quizIndex++; renderCard(); }
-  });
+function qz(){
+  const w=S.list[S.i];if(!w)return done();
+  const ej=S.dir==='ej',q=ej?w.en:w.ja,k=ej?'ja':'en';
+  const opts=shuffle([w,...shuffle(W.filter(x=>x.id!==w.id&&x[k]!==w[k])).slice(0,3)]);
+  let rev=0;
+  app.innerHTML=head()+`<div class="q">${esc(q)}${ej?'':initHint(w)}</div>${ej?'':'<div class="hint-box" id="hb"></div>'}<div class="opts">${opts.map(o=>`<button data-i="${o.id}">${esc(o[k])}</button>`).join('')}${ej?'':'<button class="hbtn" id="hbtn">ヒント（頭文字）</button>'}<button class="unk" id="unk">わからない</button></div><div id="n"></div>`;
+  let ans=false;
+  const hbtn=document.getElementById('hbtn'),hb=document.getElementById('hb');
+  if(hbtn){
+    hbtn.onclick=()=>{
+      rev++;
+      hb.textContent=makeMask(w.en,rev);
+      if(rev>=w.en.replace(/[^a-zA-Z]/g,'').length)hbtn.disabled=true;
+      else hbtn.textContent=`さらにヒント（${rev+1}文字目）`;
+    };
+  }
+  const finish=(ok,chosenBtn)=>{
+    if(ans)return;ans=true;mark(w,ok);
+    if(hbtn)hbtn.disabled=true;
+    app.querySelectorAll('.opts button[data-i]').forEach(x=>{if(+x.dataset.i===w.id)x.classList.add('ok')});
+    if(!ok&&chosenBtn)chosenBtn.classList.add('ng');
+    document.getElementById('n').innerHTML=`${ansNt(w)}<div class="row"><button class="main" id="nx">次へ</button></div>`;
+    document.getElementById('nx').onclick=()=>{S.i++;qz()};
+  };
+  app.querySelectorAll('.opts button[data-i]').forEach(b=>b.onclick=()=>finish(+b.dataset.i===w.id,b));
+  document.getElementById('unk').onclick=()=>finish(false,document.getElementById('unk'));
+}
 
-  document.getElementById('searchInput').addEventListener('input', renderWordList);
+function ty(){
+  const w=S.list[S.i];if(!w)return done();
+  let rev=0;
+  app.innerHTML=head()+`<div class="q">${esc(w.ja)}${initHint(w)}</div><div class="hint-box" id="hb"></div><input type="text" id="a" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" placeholder="英単語を入力"><div class="row"><button class="hbtn" id="hbtn">ヒント</button><button class="unk" id="unk">わからない</button><button class="main" id="go">答え合わせ</button></div><div id="m"></div>`;
+  const a=document.getElementById('a'),unk=document.getElementById('unk'),goBtn=document.getElementById('go'),hbtn=document.getElementById('hbtn'),hb=document.getElementById('hb');
+  a.focus();
+  hbtn.onclick=()=>{
+    rev++;
+    hb.textContent=makeMask(w.en,rev);
+    if(rev>=w.en.replace(/[^a-zA-Z]/g,'').length)hbtn.disabled=true;
+    else hbtn.textContent=`ヒント(${rev+1})`;
+    a.focus();
+  };
+  let done_=false;
+  const judge=giveUp=>{
+    if(done_){S.i++;return ty()}
+    done_=true;
+    const prevCnt=store[w.id]||0;
+    const ok=!giveUp&&norm(a.value)===norm(w.en);
+    mark(w,ok);
+    a.disabled=true;a.classList.add(ok?'ok':'ng');
+    unk.hidden=true;hbtn.hidden=true;
+    const mEl=document.getElementById('m');
+    mEl.innerHTML=`<div class="msg ${ok?'':'bad'}" id="jmsg">${ok?'正解':'不正解'}:<b>${esc(w.en)}</b></div>${(!ok&&!giveUp)?'<div class="row" id="ovrow"><button class="hbtn" id="ovbtn">正解にする</button></div>':''}${ansNt(w)}`;
+    const ov=document.getElementById('ovbtn');
+    if(ov){
+      ov.onclick=()=>{
+        S.ok++;
+        S.wrong=S.wrong.filter(id=>id!==w.id);
+        if(S.fromWrong||prevCnt<=0)delete store[w.id];
+        else store[w.id]=prevCnt;
+        save();
+        a.classList.remove('ng');a.classList.add('ok');
+        const jm=document.getElementById('jmsg');
+        jm.className='msg';
+        jm.innerHTML=`正解に変更:<b>${esc(w.en)}</b>`;
+        document.getElementById('ovrow').remove();
+      };
+    }
+    goBtn.textContent='次へ';
+  };
+  goBtn.onclick=()=>judge(false);
+  unk.onclick=()=>judge(true);
+  document.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();judge(false)}};
+}
 
-  document.getElementById('toggleMaskBtn').addEventListener('click', e => {
-    maskJa = !maskJa;
-    e.target.textContent = maskJa ? '意味を表示' : '意味を隠す';
-    renderWordList();
-  });
-</script>
-</body>
-</html>
+function mt(){
+  if(S.i>=S.list.length)return done();
+  const g=S.list.slice(S.i,S.i+6),missed=new Set();let se=null,sj=null,left=g.length;
+  app.innerHTML=head()+`<div class="cols"><div id="e">${shuffle(g).map(w=>`<button data-i="${w.id}">${esc(w.en)}</button>`).join('')}</div><div id="j">${shuffle(g).map(w=>`<button data-i="${w.id}">${esc(w.ja)}</button>`).join('')}</div></div>`;
+  const pick=(side,b)=>{
+    app.querySelectorAll(`#${side} button`).forEach(x=>x.classList.remove('sel'));b.classList.add('sel');
+    if(side==='e')se=b;else sj=b;
+    if(!se||!sj)return;
+    const a=se,c=sj;se=sj=null;
+    if(a.dataset.i===c.dataset.i){
+      const w=byId[a.dataset.i];if(!missed.has(w.id))mark(w,true);
+      a.disabled=c.disabled=true;a.classList.remove('sel');c.classList.remove('sel');
+      if(--left===0)setTimeout(()=>{S.i+=6;mt()},500);
+    }else{
+      [a,c].forEach(x=>{const w=byId[x.dataset.i];missed.add(w.id);mark(w,false);x.classList.remove('sel');x.classList.add('flash');setTimeout(()=>x.classList.remove('flash'),500)});
+    }
+  };
+  app.querySelectorAll('#e button').forEach(b=>b.onclick=()=>pick('e',b));
+  app.querySelectorAll('#j button').forEach(b=>b.onclick=()=>pick('j',b));
+}
+
+function done(){
+  document.onkeydown=null;
+  const w=S.wrong.map(i=>byId[i]);
+  app.innerHTML=`<h1>おつかれさまでした</h1><div class="score">${S.ok} / ${S.list.length}</div>
+  ${w.length?`<h2>間違えた問題(${w.length}語・保存済み)</h2><div class="list">${w.map(x=>`<div><div style="flex:1"><b>${esc(x.en)}</b> <span>${esc(x.ja)}</span>${nt(x)}</div></div>`).join('')}</div><div class="row"><button class="main" id="rt">間違えた問題だけもう一度</button></div>`:'<p style="text-align:center">全問正解です。</p>'}
+  <div class="row"><button id="hm">ホームへ</button></div>`;
+  document.getElementById('hm').onclick=home;
+  const rt=document.getElementById('rt');if(rt)rt.onclick=()=>start(S.mode,w,S.dir,true,false);
+}
+
+function review(){
+  const ids=Object.keys(store).map(Number).filter(i=>byId[i]).sort((a,b)=>a-b);
+  app.innerHTML=`<div class="head"><span>間違えた問題 ${ids.length}語</span><button onclick="home()">戻る</button></div><h2>一覧</h2>
+  ${ids.length?`<div class="list">${ids.map(i=>`<div><div><b>${esc(byId[i].en)}</b><br><span>${esc(byId[i].ja)} 間違い${store[i]}回</span>${nt(byId[i])}</div><button class="x" data-d="${i}">覚えた</button></div>`).join('')}</div><div class="row"><button id="cl">すべて消す</button></div>`:'<p>まだありません。</p>'}`;
+  app.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>{delete store[b.dataset.d];save();review()});
+  const cl=document.getElementById('cl');if(cl)cl.onclick=()=>{if(confirm('保存した間違いをすべて消しますか?')){store={};save();review()}};
+}
+
+boot();
+</script></body></html>
