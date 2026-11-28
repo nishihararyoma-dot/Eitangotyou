@@ -95,18 +95,61 @@ const norm=s=>String(s).replace(/\u3000/g,' ').trim().replace(/\s+/g,' ').toLowe
 const POS_NAMES={noun:'名詞',verb:'動詞',adj:'形容詞',adv:'副詞',idiom:'熟語'};
 function detectPOS(en,ja){
   const tags=new Set();
-  const cleanEn=String(en||'').trim();
+  const cleanEn=String(en||'').trim().replace(/\s+/g,' ');
+  const lowEn=cleanEn.toLowerCase();
   const cleanJa=String(ja||'').trim();
-  if(cleanEn.includes(' '))tags.add('idiom');
-  if(!cleanEn.includes(' ')&&cleanEn.toLowerCase().endsWith('ly')&&cleanEn.length>4)tags.add('adv');
-  const parts=cleanJa.replace(/（.*?）|\(.*?\)/g,'').split(/[、,，;；/／・\n]+/).map(s=>s.trim()).filter(Boolean);
-  for(const m of parts){
-    let hit=false;
-    if(/(に|く|して|として|ながら)$/.test(m)&&!/(いく|くる|する|にくい|やすい)$/.test(m)){tags.add('adv');hit=true}
-    if(/(い|な|の|的)$/.test(m)&&!/(思い|違い|払い|扱い|戦い|出会い|笑い|願い)$/.test(m)){tags.add('adj');hit=true}
-    if(/[うくぐすつぬぶむる]$/.test(m)){tags.add('verb');hit=true}
-    if(!hit&&!tags.has('idiom'))tags.add('noun');
+
+  // 1. 熟語・不定詞判定
+  const isPhrase=cleanEn.includes(' ');
+  if(isPhrase){
+    tags.add('idiom');
+    if(/^to\s+[a-z-]+$/.test(lowEn))tags.add('verb');
   }
+
+  // 2. 英語の接尾辞（スペル）による高精度判定（単一語のみ）
+  let enLocked=false;
+  if(!isPhrase&&/^[a-z-]+$/.test(lowEn)){
+    const lyEx=new Set(['family','early','friendly','lovely','lonely','lively','likely','ugly','silly','holy','belly','jelly','supply','reply','apply','imply','rely','fly','sky','cry','dry','try','shy','why']);
+    const nounEx=new Set(['other','another','mother','father','brother','sister','together','never','ever','over','under','after','enter','offer','order','cover','suffer','differ','deliver','discover','recover','consider','remember','wonder','wander','answer','gather','bother','either','neither','whether','matter','water','better','letter','winter','summer','dinner','corner','finger','silver','danger','stranger','anger','hunger','member','number','october','november','december','september']);
+    const adjEx=new Set(['animal','hospital','capital','metal','medal','festival','material','individual','official','original','criminal','chemical','signal','journal','canal','final','moral','rival','trial','scandal','pedal','petal','cable','table','stable','bible','noble','trouble','couple','double','article','vehicle','circle','uncle','cycle','muscle','miracle','obstacle','particle','principle','focus','status','virus','campus','circus','genius','bonus','minus','plus','bus']);
+
+    if(lowEn.endsWith('ly')&&lowEn.length>4&&!lyEx.has(lowEn)){
+      tags.add('adv');enLocked=true;
+    }else if(/(tion|sion|ment|ness|ity|ance|ence|ship|ism|ist|logy|graphy|tude|hood|dom)$/.test(lowEn)){
+      tags.add('noun');enLocked=true;
+    }else if(/(er|or)$/.test(lowEn)&&lowEn.length>4&&!nounEx.has(lowEn)){
+      tags.add('noun');enLocked=true;
+    }else if(/(able|ible|ful|less|ous|ive|ic|al|ent|ant|ary|ory)$/.test(lowEn)&&lowEn.length>4&&!adjEx.has(lowEn)){
+      tags.add('adj');enLocked=true;
+    }
+  }
+
+  // 3. 日本語の意味による補完判定
+  const parts=cleanJa.replace(/（.*?）|\(.*?\)|\[.*?\]|【.*?】/g,'').split(/[、,，;；/／・\n]+/).map(s=>s.trim()).filter(Boolean);
+  const nounIEx=/(思い|違い|払い|扱い|戦い|出会い|笑い|願い|世界|社会|機械|機会|意味|興味|趣味|地位|単位|学位|周囲|範囲|匂い|臭い|勢い|迷い|装い|救い|祝い|呪い|誓い|疑い|住まい|振る舞い|振舞い|言い訳|間違い|勘違い|付き合い|話し合い|助け合い|知り合い|見合い|試合|場合|具合|割合|気配|時代|世代|現代|古代|近代|将来|未来|本来|由来|従来|以外|以内|以上|以下|以前|以後|以降|意外|携帯|世帯|舞台|灯台|寝台|屋台|包帯|地帯|熱帯|温帯|寒帯|帯|依頼|信頼|期待|招待|接待|状態|事態|形態|生態|態度|携帯|拡大|縮小|最大|最小|巨大|重大|偉大|寛大|広大|莫大|膨大|大会|学会|議会|国会|協会|教会|会社|退社|入社|本社|支社|神社|記者|医者|学者|読者|筆者|作者|患者|弱者|強者|死者|生者|若者|老人|大人|子供|子ども|こども|もの|こと)$/;
+
+  for(const m of parts){
+    if(enLocked)break;
+    let hit=false;
+    const lastCh=m.slice(-1);
+    const isKata=/[\u30A1-\u30FC]/.test(lastCh);
+
+    // 動詞：ひらがなのウ段で終わるもの（カタカナ語は除外）
+    if(!isKata&&/[うくぐすつぬぶむる]$/.test(m)&&!/^(ある|いる|こと|もの)$/.test(m)){
+      tags.add('verb');hit=true;
+    }
+    // 形容詞・形容動詞：「い」「な」「的」で終わるもの（「〜の」や既知の名詞は除外）
+    else if(!isKata&&/(い|な|的)$/.test(m)&&!nounIEx.test(m)&&m.length>1){
+      tags.add('adj');hit=true;
+    }
+    // 副詞：「に」「く」「して」「として」「ながら」で終わるもの
+    else if(!isKata&&/(に|く|して|として|ながら)$/.test(m)&&!/(いく|くる|する|にくい|やすい|国に|時に|日に|人に|目に|手に)$/.test(m)&&m.length>1){
+      tags.add('adv');hit=true;
+    }
+
+    if(!hit&&!isPhrase)tags.add('noun');
+  }
+
   if(!tags.size)tags.add('noun');
   return[...tags];
 }
