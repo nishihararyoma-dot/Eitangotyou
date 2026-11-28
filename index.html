@@ -1,0 +1,494 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>英単語帳アプリ（品詞フィルター搭載）</title>
+  <style>
+    :root {
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --text: #0f172a;
+      --muted: #64748b;
+      --border: #e2e8f0;
+      --badge-bg: #eff6ff;
+      --badge-text: #1e40af;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Hiragino Sans", "Noto Sans JP", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+      padding: 16px;
+    }
+    .container { max-width: 760px; margin: 0 auto; }
+    header {
+      display: flex; justify-content: space-between; align-items: center;
+      margin-bottom: 20px; padding-bottom: 12px; border-bottom: 1px solid var(--border);
+    }
+    h1 { font-size: 1.25rem; font-weight: 700; }
+    .card {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 12px; padding: 20px; margin-bottom: 16px;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+    }
+    .form-group { margin-bottom: 14px; }
+    label { display: block; font-size: 0.875rem; font-weight: 600; margin-bottom: 6px; color: var(--muted); }
+    input[type="password"], input[type="text"], select {
+      width: 100%; padding: 10px 12px; border: 1px solid var(--border);
+      border-radius: 8px; font-size: 1rem; background: #fff;
+    }
+    button {
+      background: var(--primary); color: #fff; border: none;
+      padding: 10px 16px; border-radius: 8px; font-size: 0.95rem;
+      font-weight: 600; cursor: pointer; transition: background 0.15s;
+    }
+    button:hover { background: var(--primary-hover); }
+    button.secondary { background: #e2e8f0; color: var(--text); }
+    button.secondary:hover { background: #cbd5e1; }
+    .nav-tabs { display: flex; gap: 8px; margin-bottom: 16px; }
+    .nav-tabs button { flex: 1; background: #e2e8f0; color: var(--text); }
+    .nav-tabs button.active { background: var(--primary); color: #fff; }
+    .chip-group { display: flex; flex-wrap: wrap; gap: 8px; }
+    .chip {
+      padding: 6px 12px; border-radius: 999px; border: 1px solid var(--border);
+      background: #fff; color: var(--text); font-size: 0.85rem; cursor: pointer;
+    }
+    .chip.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+    .badge {
+      display: inline-block; padding: 2px 8px; border-radius: 6px;
+      font-size: 0.75rem; font-weight: 600; background: var(--badge-bg); color: var(--badge-text);
+      margin-right: 4px;
+    }
+    .flashcard {
+      text-align: center; padding: 40px 20px; min-height: 220px;
+      display: flex; flex-direction: column; justify-content: center; align-items: center;
+      cursor: pointer; user-select: none;
+    }
+    .flashcard .en { font-size: 2rem; font-weight: 700; margin-bottom: 12px; }
+    .flashcard .ja { font-size: 1.25rem; color: var(--primary); font-weight: 600; }
+    .word-item {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 12px 0; border-bottom: 1px solid var(--border); gap: 12px;
+    }
+    .word-item:last-child { border-bottom: none; }
+    .word-en { font-weight: 700; font-size: 1.05rem; }
+    .word-ja { color: #334155; font-size: 0.95rem; }
+    .hidden-ja { filter: blur(6px); cursor: pointer; user-select: none; }
+    .hidden-ja.revealed { filter: none; }
+    .hidden { display: none !important; }
+    .error { color: #dc2626; font-size: 0.875rem; margin-top: 8px; }
+  </style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <h1>📘 英単語帳</h1>
+    <span id="wordCountBadge" class="badge hidden">0語</span>
+  </header>
+
+  <!-- パスワード解除画面 -->
+  <div id="unlockView" class="card">
+    <h2 style="font-size:1.1rem; margin-bottom:12px;">データのロック解除</h2>
+    <div class="form-group">
+      <label for="passwordInput">パスワードを入力してください</label>
+      <input type="password" id="passwordInput" placeholder="パスワード" />
+    </div>
+    <button id="unlockBtn">読み込む</button>
+    <p id="unlockError" class="error"></p>
+  </div>
+
+  <!-- メイン画面 -->
+  <div id="mainView" class="hidden">
+    <div class="nav-tabs">
+      <button id="tabHome" class="active">🎯 出題・テスト</button>
+      <button id="tabList">📖 単語一覧・流し見</button>
+    </div>
+
+    <!-- ホーム・出題設定 -->
+    <div id="homeSection">
+      <div class="card">
+        <div class="form-group">
+          <label>単語帳の選択</label>
+          <select id="deckSelect">
+            <option value="all">すべて（単語帳1 + 単語帳2）</option>
+            <option value="deck1">単語帳 1（data.js）</option>
+            <option value="deck2">単語帳 2（data2_2.js）</option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label>品詞フィルター（自動判定）</label>
+          <div class="chip-group" id="homePosChips">
+            <button type="button" class="chip active" data-pos="all">すべて</button>
+            <button type="button" class="chip" data-pos="noun">名詞・その他</button>
+            <button type="button" class="chip" data-pos="verb">動詞</button>
+            <button type="button" class="chip" data-pos="adj">形容詞</button>
+            <button type="button" class="chip" data-pos="adv">副詞</button>
+            <button type="button" class="chip" data-pos="idiom">熟語</button>
+          </div>
+        </div>
+
+        <div style="display:flex; gap:10px; margin-top:16px;">
+          <button id="startQuizBtn" style="flex:1;">スタート（シャッフル）</button>
+          <button id="startOrderBtn" class="secondary">順番通り</button>
+        </div>
+        <p id="filterCountInfo" style="margin-top:10px; font-size:0.85rem; color:var(--muted);"></p>
+      </div>
+
+      <!-- フラッシュカードエリア -->
+      <div id="quizArea" class="hidden">
+        <div class="card flashcard" id="flashcardBox">
+          <div id="cardProgress" style="font-size:0.8rem; color:var(--muted); margin-bottom:8px;">1 / 10</div>
+          <div id="cardPosBadges" style="margin-bottom:8px;"></div>
+          <div class="en" id="cardEn">apple</div>
+          <div class="ja hidden" id="cardJa">りんご</div>
+          <div style="margin-top:20px; font-size:0.8rem; color:var(--muted);">カードをタップして意味を表示</div>
+        </div>
+        <div style="display:flex; gap:10px;">
+          <button id="prevCardBtn" class="secondary" style="flex:1;">← 前へ</button>
+          <button id="nextCardBtn" style="flex:1;">次へ →</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 単語一覧・流し見 -->
+    <div id="listSection" class="hidden">
+      <div class="card">
+        <div class="form-group">
+          <label>品詞で絞り込み</label>
+          <div class="chip-group" id="listPosChips">
+            <button type="button" class="chip active" data-pos="all">すべて</button>
+            <button type="button" class="chip" data-pos="noun">名詞・その他</button>
+            <button type="button" class="chip" data-pos="verb">動詞</button>
+            <button type="button" class="chip" data-pos="adj">形容詞</button>
+            <button type="button" class="chip" data-pos="adv">副詞</button>
+            <button type="button" class="chip" data-pos="idiom">熟語</button>
+          </div>
+        </div>
+        <div style="display:flex; gap:10px; align-items:center; margin-top:12px;">
+          <input type="text" id="searchInput" placeholder="英単語・日本語で検索..." />
+          <button type="button" id="toggleMaskBtn" class="secondary" style="white-space:nowrap;">意味を隠す</button>
+        </div>
+      </div>
+
+      <div class="card" id="wordListContainer"></div>
+    </div>
+  </div>
+</div>
+
+<!-- 暗号化データ読み込み -->
+<script src="data.js"></script>
+<script src="data2_2.js"></script>
+
+<script>
+  // PBKDF2反復回数（既存の暗号化設定に合わせて調整してください）
+  const PBKDF2_ITERATIONS = 100000;
+
+  let allWords = [];
+  let currentDeckFilter = 'all';
+  let homePosFilter = 'all';
+  let listPosFilter = 'all';
+  let maskJa = false;
+
+  let quizQueue = [];
+  let quizIndex = 0;
+
+  const POS_LABELS = {
+    idiom: '熟語',
+    adv: '副詞',
+    adj: '形容詞',
+    verb: '動詞',
+    noun: '名詞・他'
+  };
+
+  /**
+   * 英語(en)と日本語意味(ja)から品詞を自動判定（複数ヒット対応）
+   */
+  function detectPOS(en, ja) {
+    const tags = new Set();
+    const cleanEn = (en || '').trim();
+    const cleanJa = (ja || '').trim();
+
+    // 1. 熟語・フレーズ判定（スペースを含む）
+    if (cleanEn.includes(' ')) {
+      tags.add('idiom');
+    }
+
+    // 英語が -ly で終わる場合は副詞候補
+    if (!cleanEn.includes(' ') && cleanEn.toLowerCase().endsWith('ly') && cleanEn.length > 4) {
+      tags.add('adv');
+    }
+
+    // 日本語の意味を区切り文字で分割して個別に判定
+    const meanings = cleanJa
+      .replace(/（.*?）|\(.*?\)/g, '') // 括弧内の補足を一時除外
+      .split(/[、,，;；/／・\n]+/)
+      .map(s => s.trim())
+      .filter(Boolean);
+
+    for (const m of meanings) {
+      let matched = false;
+
+      // 副詞パターン：「〜に」「〜く」「〜して」「〜として」
+      if (/(に|く|して|として|ながら)$/.test(m) && !/(いく|くる|する|にくい|やすい)$/.test(m)) {
+        tags.add('adv');
+        matched = true;
+      }
+
+      // 形容詞パターン：「〜い」「〜な」「〜の」「〜的」
+      if (/(い|な|の|的)$/.test(m) && !/(思い|違い|払い|扱い|戦い|出会い|笑い|願い)$/.test(m)) {
+        tags.add('adj');
+        matched = true;
+      }
+
+      // 動詞パターン：ウ段（う・く・ぐ・す・つ・ぬ・ぶ・む・る）で終わる
+      if (/[うくぐすつぬぶむる]$/.test(m)) {
+        tags.add('verb');
+        matched = true;
+      }
+
+      // 上記いずれにも当てはまらない意味が含まれる場合は名詞・その他
+      if (!matched && !tags.has('idiom')) {
+        tags.add('noun');
+      }
+    }
+
+    if (tags.size === 0) {
+      tags.add('noun');
+    }
+    return Array.from(tags);
+  }
+
+  /**
+   * Base64文字列をUint8Arrayに変換
+   */
+  function b64ToBytes(b64) {
+    const bin = atob(b64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return bytes;
+  }
+
+  /**
+   * Web Crypto API (PBKDF2 + AES-GCM) によるデータ復号
+   */
+  async function decryptPayload(encObj, password) {
+    if (!encObj || !encObj.ct) return [];
+    const salt = b64ToBytes(encObj.s);
+    const iv = b64ToBytes(encObj.iv);
+    const ct = b64ToBytes(encObj.ct);
+
+    const enc = new TextEncoder();
+    const keyMaterial = await crypto.subtle.importKey(
+      'raw', enc.encode(password), { name: 'PBKDF2' }, false, ['deriveKey']
+    );
+    const key = await crypto.subtle.deriveKey(
+      { name: 'PBKDF2', salt, iterations: PBKDF2_ITERATIONS, hash: 'SHA-256' },
+      keyMaterial,
+      { name: 'AES-GCM', length: 256 },
+      false,
+      ['decrypt']
+    );
+    const decryptedBuffer = await crypto.subtle.decrypt(
+      { name: 'AES-GCM', iv }, key, ct
+    );
+    const jsonStr = new TextDecoder().decode(decryptedBuffer);
+    return JSON.parse(jsonStr);
+  }
+
+  /**
+   * 復号実行とデータ正規化
+   */
+  async function handleUnlock() {
+    const pw = document.getElementById('passwordInput').value;
+    const errEl = document.getElementById('unlockError');
+    errEl.textContent = '';
+
+    try {
+      const list1 = window.ENC_DATA ? await decryptPayload(window.ENC_DATA, pw) : [];
+      const list2 = window.ENC_DATA2 ? await decryptPayload(window.ENC_DATA2, pw) : [];
+
+      const normalize = (items, deckId) => items.map((item, idx) => {
+        const en = item.en || item.word || item.q || '';
+        const ja = item.ja || item.meaning || item.a || '';
+        return {
+          id: `${deckId}-${idx}`,
+          deck: deckId,
+          en,
+          ja,
+          pos: detectPOS(en, ja)
+        };
+      });
+
+      allWords = [...normalize(list1, 'deck1'), ...normalize(list2, 'deck2')];
+
+      if (allWords.length === 0) {
+        errEl.textContent = 'データが見つかりませんでした。';
+        return;
+      }
+
+      document.getElementById('unlockView').classList.add('hidden');
+      document.getElementById('mainView').classList.remove('hidden');
+      const badge = document.getElementById('wordCountBadge');
+      badge.textContent = `全 ${allWords.length} 語`;
+      badge.classList.remove('hidden');
+
+      updateFilterCount();
+      renderWordList();
+    } catch (e) {
+      console.error(e);
+      errEl.textContent = 'パスワードが正しくないか、復号に失敗しました。';
+    }
+  }
+
+  function getFilteredWords(deck, pos, keyword = '') {
+    return allWords.filter(w => {
+      if (deck !== 'all' && w.deck !== deck) return false;
+      if (pos !== 'all' && !w.pos.includes(pos)) return false;
+      if (keyword) {
+        const kw = keyword.toLowerCase();
+        if (!w.en.toLowerCase().includes(kw) && !w.ja.includes(kw)) return false;
+      }
+      return true;
+    });
+  }
+
+  function updateFilterCount() {
+    const targets = getFilteredWords(currentDeckFilter, homePosFilter);
+    document.getElementById('filterCountInfo').textContent = `対象単語数: ${targets.length} 語`;
+  }
+
+  function startQuiz(shuffle) {
+    const targets = getFilteredWords(currentDeckFilter, homePosFilter);
+    if (targets.length === 0) {
+      alert('該当する単語がありません。フィルター条件を変更してください。');
+      return;
+    }
+    quizQueue = [...targets];
+    if (shuffle) {
+      for (let i = quizQueue.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [quizQueue[i], quizQueue[j]] = [quizQueue[j], quizQueue[i]];
+      }
+    }
+    quizIndex = 0;
+    document.getElementById('quizArea').classList.remove('hidden');
+    renderCard();
+  }
+
+  function renderCard() {
+    const item = quizQueue[quizIndex];
+    document.getElementById('cardProgress').textContent = `${quizIndex + 1} / ${quizQueue.length}`;
+    document.getElementById('cardEn').textContent = item.en;
+    const jaEl = document.getElementById('cardJa');
+    jaEl.textContent = item.ja;
+    jaEl.classList.add('hidden');
+
+    const badgesEl = document.getElementById('cardPosBadges');
+    badgesEl.innerHTML = item.pos.map(p => `<span class="badge">${POS_LABELS[p] || p}</span>`).join('');
+  }
+
+  function renderWordList() {
+    const kw = document.getElementById('searchInput').value.trim();
+    const list = getFilteredWords('all', listPosFilter, kw);
+    const container = document.getElementById('wordListContainer');
+
+    if (list.length === 0) {
+      container.innerHTML = '<p style="color:var(--muted); text-align:center;">該当する単語がありません。</p>';
+      return;
+    }
+
+    container.innerHTML = list.map(w => `
+      <div class="word-item">
+        <div>
+          <div class="word-en">${escapeHtml(w.en)}</div>
+          <div style="margin-top:4px;">
+            ${w.pos.map(p => `<span class="badge">${POS_LABELS[p] || p}</span>`).join('')}
+          </div>
+        </div>
+        <div class="word-ja ${maskJa ? 'hidden-ja' : ''}" onclick="this.classList.toggle('revealed')">
+          ${escapeHtml(w.ja)}
+        </div>
+      </div>
+    `).join('');
+  }
+
+  function escapeHtml(str) {
+    return String(str).replace(/[&<>"']/g, s => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    }[s]));
+  }
+
+  // イベントリスナー設定
+  document.getElementById('unlockBtn').addEventListener('click', handleUnlock);
+  document.getElementById('passwordInput').addEventListener('keydown', e => {
+    if (e.key === 'Enter') handleUnlock();
+  });
+
+  document.getElementById('tabHome').addEventListener('click', () => {
+    document.getElementById('tabHome').classList.add('active');
+    document.getElementById('tabList').classList.remove('active');
+    document.getElementById('homeSection').classList.remove('hidden');
+    document.getElementById('listSection').classList.add('hidden');
+  });
+
+  document.getElementById('tabList').addEventListener('click', () => {
+    document.getElementById('tabList').classList.add('active');
+    document.getElementById('tabHome').classList.remove('active');
+    document.getElementById('listSection').classList.remove('hidden');
+    document.getElementById('homeSection').classList.add('hidden');
+    renderWordList();
+  });
+
+  document.getElementById('deckSelect').addEventListener('change', e => {
+    currentDeckFilter = e.target.value;
+    updateFilterCount();
+  });
+
+  document.querySelectorAll('#homePosChips .chip').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('#homePosChips .chip').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      homePosFilter = btn.dataset.pos;
+      updateFilterCount();
+    });
+  });
+
+  document.querySelectorAll('#listPosChips .chip').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('#listPosChips .chip').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      listPosFilter = btn.dataset.pos;
+      renderWordList();
+    });
+  });
+
+  document.getElementById('startQuizBtn').addEventListener('click', () => startQuiz(true));
+  document.getElementById('startOrderBtn').addEventListener('click', () => startQuiz(false));
+
+  document.getElementById('flashcardBox').addEventListener('click', () => {
+    document.getElementById('cardJa').classList.toggle('hidden');
+  });
+
+  document.getElementById('prevCardBtn').addEventListener('click', () => {
+    if (quizIndex > 0) { quizIndex--; renderCard(); }
+  });
+
+  document.getElementById('nextCardBtn').addEventListener('click', () => {
+    if (quizIndex < quizQueue.length - 1) { quizIndex++; renderCard(); }
+  });
+
+  document.getElementById('searchInput').addEventListener('input', renderWordList);
+
+  document.getElementById('toggleMaskBtn').addEventListener('click', e => {
+    maskJa = !maskJa;
+    e.target.textContent = maskJa ? '意味を表示' : '意味を隠す';
+    renderWordList();
+  });
+</script>
+</body>
+</html>

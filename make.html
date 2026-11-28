@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>暗号化データ作成</title>
+<style>
+:root{--bg:#eef0e8;--panel:#f7f8f3;--ink:#2f3a34;--sub:#6b776f;--line:#d5d9cc;--acc:#5b7f6a;--accbg:#dfe9e2;--bad:#b0634f;--badbg:#f2e1dc}
+@media(prefers-color-scheme:dark){:root{--bg:#1f2622;--panel:#273029;--ink:#dde4dd;--sub:#97a49b;--line:#38443b;--acc:#8fb89d;--accbg:#2f4136;--bad:#e09882;--badbg:#44302a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:19px/1.6 "Hiragino Sans",system-ui,sans-serif}
+main{max-width:640px;margin:0 auto;padding:24px 20px 48px}
+h1{font-size:26px;margin:0 0 16px}
+.box{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px;margin-bottom:16px}
+label{display:block;color:var(--sub);font-size:15px;margin:14px 0 6px}
+input[type=text],select{width:100%;font:inherit;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)}
+.btn{display:flex;align-items:center;justify-content:center;width:100%;min-height:54px;font:inherit;border-radius:10px;border:1px solid var(--acc);background:var(--acc);color:var(--bg);cursor:pointer;margin-top:12px;font-weight:600}
+.btn.sub{background:var(--panel);color:var(--acc)}
+.btn:disabled{opacity:.4;cursor:default}
+.row{display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid var(--line);font-size:16px}
+.row:last-of-type{border:0}
+.badge{font-size:14px;padding:2px 10px;border-radius:99px;background:var(--accbg);color:var(--acc);font-weight:600}
+.badge.no{background:var(--badbg);color:var(--bad)}
+.msg{margin-top:12px;font-size:15px;color:var(--acc);text-align:center}
+.msg.bad{color:var(--bad)}
+</style></head><body><main>
+<h1>暗号化データ作成</h1>
+<div class="box">
+  <div class="row"><span>1. 単語データ（words.js / .txt）</span><span id="sw" class="badge no">未選択</span></div>
+  <div class="row"><span>2. 解説データ（notes.js / .txt）</span><span id="sn" class="badge no">未選択（任意）</span></div>
+  <label class="btn sub" for="files">words と notes を選択（1つずつでも可）</label>
+  <input type="file" id="files" multiple hidden>
+
+  <label for="slot">3. 書き出すファイル名（単語帳スロット）</label>
+  <select id="slot">
+    <option value="2" selected>単語帳2（data2.js）※新しい単語帳用</option>
+    <option value="1">単語帳1（data.js）※1つ目を上書きする場合</option>
+  </select>
+
+  <label for="title">4. 単語帳の名前（画面上に表示されます）</label>
+  <input type="text" id="title" placeholder="例: ユメタン2 / ターゲット1900">
+
+  <label for="pw">5. この単語帳専用のパスワード（1つ目と別のもの）</label>
+  <input type="text" id="pw" placeholder="例: apple2026" autocapitalize="off" autocorrect="off" spellcheck="false">
+
+  <button class="btn" id="gen" disabled>暗号化してダウンロード</button>
+  <div id="msg" class="msg"></div>
+</div>
+</main>
+<script>
+let wordsData=[],notesData={};
+
+function parseDataFile(text){
+  const sandbox={};
+  const trimmed=text.replace(/^\uFEFF/,'').trim();
+  if(!trimmed)return sandbox;
+  const rhs=trimmed
+    .replace(/^export\s+default\s+/,'')
+    .replace(/^(?:export\s+)?(?:const|let|var)\s+[a-zA-Z_$][\w$]*\s*=\s*/,'')
+    .replace(/^(?:window|self|globalThis)\.[a-zA-Z_$][\w$]*\s*=\s*/,'')
+    .replace(/^module\.exports\s*=\s*/,'')
+    .replace(/;\s*$/,'').trim();
+  if(rhs.startsWith('{')||rhs.startsWith('[')){
+    try{
+      const obj=JSON.parse(rhs);
+      if(Array.isArray(obj))sandbox.WORDS=obj;
+      else if(obj&&typeof obj==='object')sandbox.NOTES=obj;
+      if(sandbox.WORDS||sandbox.NOTES)return sandbox;
+    }catch(e){}
+    try{
+      const obj=new Function('return ('+rhs+')')();
+      if(Array.isArray(obj))sandbox.WORDS=obj;
+      else if(obj&&typeof obj==='object')sandbox.NOTES=obj;
+      if(sandbox.WORDS||sandbox.NOTES)return sandbox;
+    }catch(e){}
+  }
+  const cleaned=trimmed
+    .replace(/^\s*export\s+default\s+/,'')
+    .replace(/^\s*export\s+(const|let|var)\s+/,'$1 ')
+    .replace(/^\s*(?:const|let|var)\s+([a-zA-Z_$][\w$]*)\s*=/m,'window.$1=')
+    .replace(/^\s*module\.exports\s*=\s*/,'window.DATA=');
+  new Function('window','self','globalThis',cleaned)(sandbox,sandbox,sandbox);
+  for(const v of Object.values(sandbox)){
+    if(!sandbox.WORDS&&Array.isArray(v)&&v.length)sandbox.WORDS=v;
+    else if(!sandbox.NOTES&&v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).length)sandbox.NOTES=v;
+  }
+  return sandbox;
+}
+
+const sw=document.getElementById('sw'),sn=document.getElementById('sn'),slot=document.getElementById('slot'),title=document.getElementById('title'),pw=document.getElementById('pw'),gen=document.getElementById('gen'),msg=document.getElementById('msg');
+const sync=()=>{gen.disabled=!(wordsData.length>0&&pw.value.trim().length>0)};
+pw.oninput=sync;
+
+document.getElementById('files').onchange=async e=>{
+  msg.textContent='';msg.className='msg';
+  for(const f of e.target.files){
+    try{
+      const res=parseDataFile(await f.text());
+      if(Array.isArray(res.WORDS)&&res.WORDS.length){
+        wordsData=res.WORDS.map((x,i)=>Array.isArray(x)
+          ?{id:Number(x[0])||(i+1),en:String(x[1]??''),ja:String(x[2]??'')}
+          :{id:Number(x.id??x.no??x.num)??(i+1),en:String(x.en??x.word??x.english??''),ja:String(x.ja??x.jp??x.meaning??x.japanese??'')}
+        ).filter(x=>x.en&&x.ja);
+        sw.textContent=wordsData.length+'語 OK';sw.className='badge';
+      }
+      if(res.NOTES&&typeof res.NOTES==='object'&&!Array.isArray(res.NOTES)&&Object.keys(res.NOTES).length){
+        notesData=res.NOTES;
+        sn.textContent=Object.keys(notesData).length+'件 OK';sn.className='badge';
+      }
+    }catch(err){
+      msg.textContent='読み込みエラー: '+err.message;msg.className='msg bad';
+    }
+  }
+  e.target.value='';
+  sync();
+};
+
+gen.onclick=async()=>{
+  const password=pw.value.trim();
+  const isTwo=slot.value==='2';
+  const fileName=isTwo?'data2.js':'data.js';
+  const varName=isTwo?'ENC_DATA2':'ENC_DATA';
+  const bookTitle=title.value.trim()||(isTwo?'単語帳 2':'単語帳 1');
+  if(!wordsData.length||!password)return;
+  gen.disabled=true;msg.textContent='暗号化しています...';msg.className='msg';
+  try{
+    const enc=new TextEncoder();
+    const salt=crypto.getRandomValues(new Uint8Array(16));
+    const iv=crypto.getRandomValues(new Uint8Array(12));
+    const km=await crypto.subtle.importKey('raw',enc.encode(password),'PBKDF2',false,['deriveKey']);
+    const key=await crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:100000,hash:'SHA-256'},km,{name:'AES-GCM',length:256},false,['encrypt']);
+    const plain=enc.encode(JSON.stringify({t:bookTitle,w:wordsData,n:notesData}));
+    const cipher=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,plain);
+    const toB64=u8=>{let s='';for(let i=0;i<u8.length;i+=0x8000)s+=String.fromCharCode.apply(null,u8.subarray(i,i+0x8000));return btoa(s)};
+    const out=`window.${varName}=`+JSON.stringify({v:1,s:toB64(salt),iv:toB64(iv),ct:toB64(new Uint8Array(cipher))})+';';
+    const blob=new Blob([out],{type:'application/javascript'});
+    const a=document.createElement('a');
+    a.href=URL.createObjectURL(blob);
+    a.download=fileName;
+    a.click();
+    msg.textContent=`${fileName} を作成しました！`;
+  }catch(err){
+    msg.textContent='暗号化エラー: '+err.message;msg.className='msg bad';
+  }
+  gen.disabled=false;
+};
+</script></body></html>
