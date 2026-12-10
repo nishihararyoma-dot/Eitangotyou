@@ -82,6 +82,18 @@ button.hbtn{min-height:44px;font-size:17px;color:var(--acc);border-color:var(--a
 .saved-item{display:flex;gap:8px}
 .saved-item button.main{flex:1}
 .saved-item button.del{width:auto;padding:0 14px;font-size:15px;color:var(--sub)}
+button.spk{width:44px;min-height:44px;padding:0;border-radius:999px;color:var(--acc);border-color:var(--acc);background:transparent;flex-shrink:0;vertical-align:middle;margin-left:8px;display:inline-flex}
+button.spk svg{width:22px;height:22px}
+.card button.spk{margin:12px 0 0;display:flex}
+.list button.spk{width:38px;min-height:38px;margin-left:6px}
+.list button.spk svg{width:19px;height:19px}
+.msg button.spk{margin-left:8px}
+button.spkL{min-height:68px;font-size:20px;gap:10px;color:var(--acc);border-color:var(--acc);font-weight:600}
+button.spkL svg{width:28px;height:28px;flex-shrink:0}
+.row>button.spkL{flex:1;min-height:56px}
+.listen-box{display:grid;gap:12px;margin:20px 0}
+details.set{margin-top:24px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:6px 16px 18px}
+details.set summary{cursor:pointer;color:var(--sub);font-size:17px;min-height:44px;display:flex;align-items:center}
 </style></head><body><main id="app"></main>
 <script src="data.js"></script>
 <script src="data2.js"></script>
@@ -334,6 +346,74 @@ async function boot(){
   lockScreen();
 }
 
+/* ===== 音声(発音) ===== */
+const TTS_KEY='vocab-tts-v1';
+const TTS={ok:'speechSynthesis' in window&&typeof SpeechSynthesisUtterance!=='undefined',auto:false,rate:0.9,voice:''};
+try{const o=JSON.parse(localStorage.getItem(TTS_KEY)||'{}');if(typeof o.auto==='boolean')TTS.auto=o.auto;if(typeof o.rate==='number')TTS.rate=o.rate;if(typeof o.voice==='string')TTS.voice=o.voice}catch(e){}
+const ttsSave=()=>{try{localStorage.setItem(TTS_KEY,JSON.stringify({auto:TTS.auto,rate:TTS.rate,voice:TTS.voice}))}catch(e){}};
+const SPK_SVG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/></svg>';
+const spk=t=>TTS.ok?`<button type="button" class="spk" data-spk="${esc(t)}" aria-label="発音を聞く">${SPK_SVG}</button>`:'';
+const spkL=(t,label,rate)=>TTS.ok?`<button type="button" class="spkL" data-spk="${esc(t)}"${rate?` data-rate="${rate}"`:''}>${SPK_SVG}<span>${label}</span></button>`:'';
+const enVoices=()=>{
+  if(!TTS.ok)return[];
+  const rank=v=>{const l=v.lang.replace('_','-');return l==='en-US'?0:l==='en-GB'?1:2};
+  return speechSynthesis.getVoices().filter(v=>/^en/i.test(v.lang)).sort((a,b)=>rank(a)-rank(b)||a.name.localeCompare(b.name));
+};
+const speakText=t=>String(t).replace(/[()（）［］\[\]]/g,' ').replace(/[~～〜…]/g,' ').replace(/\bsth\b/gi,'something').replace(/\bsb\b/gi,'somebody').replace(/\//g,', ').replace(/\s+/g,' ').trim();
+let ttsTimer=0;
+function speak(text,rate){
+  if(!TTS.ok)return;
+  const t=speakText(text);if(!t)return;
+  const synth=speechSynthesis;
+  const u=new SpeechSynthesisUtterance(t);
+  u.lang='en-US';
+  u.rate=rate||TTS.rate;
+  if(TTS.voice){const v=synth.getVoices().find(x=>x.voiceURI===TTS.voice);if(v){u.voice=v;u.lang=v.lang}}
+  clearTimeout(ttsTimer);
+  const go=()=>{try{synth.resume()}catch(e){}synth.speak(u)};
+  if(synth.speaking||synth.pending){synth.cancel();ttsTimer=setTimeout(go,80)}else go();
+}
+const autoSpeak=t=>{if(TTS.auto)speak(t)};
+if(TTS.ok){
+  // iPad対策: 最初のタップで音声を有効化
+  document.addEventListener('pointerdown',()=>{try{const u=new SpeechSynthesisUtterance(' ');u.volume=0;speechSynthesis.speak(u)}catch(e){}},{once:true,capture:true});
+  // 🔊ボタン(data-spk)は画面のどこでも共通で処理
+  document.addEventListener('click',e=>{
+    const b=e.target.closest&&e.target.closest('[data-spk]');
+    if(!b)return;
+    e.stopPropagation();e.preventDefault();
+    speak(b.dataset.spk,b.dataset.rate?parseFloat(b.dataset.rate):0);
+  },true);
+  try{speechSynthesis.addEventListener('voiceschanged',()=>fillVoices())}catch(e){}
+}
+function ttsSettingsHtml(){
+  if(!TTS.ok)return'<p class="msg bad">この端末・ブラウザは音声読み上げに対応していません。</p>';
+  return`<details class="set"><summary>音声設定</summary>
+  <label class="chk"><input type="checkbox" id="tauto"${TTS.auto?' checked':''}>英語を自動で発音する（カード・クイズ・入力など）</label>
+  <label for="trate">読み上げ速度</label>
+  <select id="trate">${[[0.6,'ゆっくり'],[0.75,'やや遅め'],[0.9,'ふつう'],[1,'はやめ']].map(([v,t])=>`<option value="${v}"${TTS.rate===v?' selected':''}>${t}</option>`).join('')}</select>
+  <label for="tvoice">声</label><select id="tvoice"></select>
+  <button type="button" id="ttest" class="hbtn" style="margin-top:14px">試し聞き</button>
+  </details>`;
+}
+function fillVoices(){
+  const sel=document.getElementById('tvoice');if(!sel)return;
+  sel.innerHTML='<option value="">おまかせ（米国英語）</option>'+enVoices().map(v=>`<option value="${esc(v.voiceURI)}">${esc(v.name)}（${esc(v.lang)}）</option>`).join('');
+  sel.value=TTS.voice;
+}
+function initTtsSettings(){
+  if(!TTS.ok)return;
+  fillVoices();
+  const au=document.getElementById('tauto'),ra=document.getElementById('trate'),vo=document.getElementById('tvoice'),te=document.getElementById('ttest');
+  if(!au)return;
+  const demo=()=>speak('Hello. This is a pronunciation test.');
+  au.onchange=()=>{TTS.auto=au.checked;ttsSave()};
+  ra.onchange=()=>{TTS.rate=parseFloat(ra.value)||0.9;ttsSave();demo()};
+  vo.onchange=()=>{TTS.voice=vo.value;ttsSave();demo()};
+  te.onclick=demo;
+}
+/* ===== /音声 ===== */
+
 let S={},last={rng:'',pos:'all',dir:'ej',from:1,to:100};
 const getNote=w=>NOTES&&(NOTES[w.id]||NOTES[String(w.id).padStart(3,'0')]||NOTES[String(Number(w.id))]);
 const nt=w=>{const t=getNote(w);return t?`<div class="note">${esc(t)}</div>`:''};
@@ -353,7 +433,7 @@ const makeMask=(en,rev)=>{
     return shown<=rev?ch:'_';
   }).join(' ');
 };
-const TEST_MODES={fc:'フラッシュカード',qz:'4択クイズ',ty:'日→英 入力',mt:'マッチング'};
+const TEST_MODES={fc:'フラッシュカード',qz:'4択クイズ',ty:'日→英 入力',mt:'マッチング',lc:'リスニング 4択',lt:'リスニング 書き取り'};
 const MODES={...TEST_MODES,ls:'単語一覧・流し見'};
 
 function home(){
@@ -397,7 +477,7 @@ function home(){
   <select id="dir"><option value="ej">英語 → 日本語</option><option value="je">日本語 → 英語</option></select>
   <div class="grid">${Object.entries(TEST_MODES).map(([k,v])=>`<button class="main" data-m="${k}">${v}</button>`).join('')}</div>
   <button class="sub-main" data-m="ls">単語一覧・流し見</button>
-  <h2>間違えた問題</h2><button id="rv">一覧を見る(${n}語)</button>`;
+  <h2>間違えた問題</h2><button id="rv">一覧を見る(${n}語)</button>${ttsSettingsHtml()}`;
   document.getElementById('lk').onclick=()=>{
     W=[];byId={};NOTES={};
     lockScreen();
@@ -422,15 +502,17 @@ function home(){
     const isList=b.dataset.m==='ls';
     start(b.dataset.m,pool,d.value,!isList,r.value==='wrong',pSel.value)});
   document.getElementById('rv').onclick=review;
+  initTtsSettings();
 }
 
 function start(mode,pool,dir,shuf,fromWrong,initPos='all'){
-  if((mode==='qz')&&W.length<4){alert('4択には4語以上のデータが必要です');return}
+  if((mode==='qz'||mode==='lc')&&W.length<4){alert('4択には4語以上のデータが必要です');return}
+  if((mode==='lc'||mode==='lt')&&!TTS.ok){alert('この端末・ブラウザは音声読み上げに対応していません');return}
   const ordered=shuf?shuffle(pool):[...pool].sort((a,b)=>a.id-b.id);
   S={mode,list:ordered,i:0,ok:0,wrong:[],dir,fromWrong,shuf,initPos};
   run();
 }
-const run=()=>({fc,qz,ty,mt,ls})[S.mode]();
+const run=()=>({fc,qz,ty,mt,ls,lc,lt})[S.mode]();
 function head(){return`<div class="head"><span>${MODES[S.mode]} ${Math.min(S.i+1,S.list.length)} / ${S.list.length}</span><button onclick="home()">終了</button></div><div class="bar"><i style="width:${S.i/S.list.length*100}%"></i></div>`}
 function mark(w,ok){
   if(ok){S.ok++;if(S.fromWrong){delete store[w.id];save()}}
@@ -487,7 +569,7 @@ function ls(){
       const posBadges=w.pos.map(p=>`<span class="pos-tag">${POS_NAMES[p]||p}</span>`).join('');
       return`<div>
         <div style="flex:1;min-width:0">
-          <div><span class="num">${num}</span><b class="mask-wrap${mask==='en'?' masked':''}" data-tg>${esc(w.en)}</b>${posBadges}</div>
+          <div><span class="num">${num}</span><b class="mask-wrap${mask==='en'?' masked':''}" data-tg>${esc(w.en)}</b>${spk(w.en)}${posBadges}</div>
           <div class="mask-wrap${mask==='ja'?' masked':''}" data-tg style="margin-top:4px">
             <span>${esc(w.ja)}</span>${nt(w)}
           </div>
@@ -525,10 +607,11 @@ function ls(){
 function fc(){
   const w=S.list[S.i];if(!w)return done();
   const ej=S.dir==='ej',f=ej?w.en:w.ja,b=ej?w.ja:w.en;
-  const frontHtml=`${esc(f)}${ej?'':initHint(w)}`;
+  const frontHtml=`${esc(f)}${ej?spk(w.en):initHint(w)}`;
   let rev=0;
   app.innerHTML=head()+`<div class="card" id="c" tabindex="0"><div>${frontHtml}</div><div class="hint-box" id="hb" style="margin-top:12px;margin-bottom:0"></div><small>タップで答えを表示</small></div>${ej?'':'<div class="row" id="hr"><button class="hbtn" id="hbtn">ヒント（頭文字）</button></div>'}<div class="row" id="r" hidden><button id="no">まだ</button><button class="main" id="yes">覚えた</button></div>`;
   const c=document.getElementById('c'),hb=document.getElementById('hb'),hbtn=document.getElementById('hbtn');
+  if(ej)autoSpeak(w.en);
   if(hbtn){
     hbtn.onclick=e=>{
       e.stopPropagation();
@@ -539,7 +622,8 @@ function fc(){
     };
   }
   const flip=()=>{
-    c.innerHTML=`<div>${frontHtml}</div><div class="back">${esc(b)}</div>${nt(w)}`;
+    c.innerHTML=`<div>${frontHtml}</div><div class="back">${esc(b)}${ej?'':spk(w.en)}</div>${nt(w)}`;
+    if(!ej)autoSpeak(w.en);
     document.getElementById('r').hidden=false;
     const hr=document.getElementById('hr');if(hr)hr.hidden=true;
     c.onclick=null;
@@ -554,8 +638,9 @@ function qz(){
   const ej=S.dir==='ej',q=ej?w.en:w.ja,k=ej?'ja':'en';
   const opts=shuffle([w,...shuffle(W.filter(x=>x.id!==w.id&&x[k]!==w[k])).slice(0,3)]);
   let rev=0;
-  app.innerHTML=head()+`<div class="q">${esc(q)}${ej?'':initHint(w)}</div>${ej?'':'<div class="hint-box" id="hb"></div>'}<div class="opts">${opts.map(o=>`<button data-i="${o.id}">${esc(o[k])}</button>`).join('')}${ej?'':'<button class="hbtn" id="hbtn">ヒント（頭文字）</button>'}<button class="unk" id="unk">わからない</button></div><div id="n"></div>`;
+  app.innerHTML=head()+`<div class="q">${esc(q)}${ej?spk(w.en):initHint(w)}</div>${ej?'':'<div class="hint-box" id="hb"></div>'}<div class="opts">${opts.map(o=>`<button data-i="${o.id}">${esc(o[k])}</button>`).join('')}${ej?'':'<button class="hbtn" id="hbtn">ヒント（頭文字）</button>'}<button class="unk" id="unk">わからない</button></div><div id="n"></div>`;
   let ans=false;
+  if(ej)autoSpeak(w.en);
   const hbtn=document.getElementById('hbtn'),hb=document.getElementById('hb');
   if(hbtn){
     hbtn.onclick=()=>{
@@ -570,19 +655,21 @@ function qz(){
     if(hbtn)hbtn.disabled=true;
     app.querySelectorAll('.opts button[data-i]').forEach(x=>{if(+x.dataset.i===w.id)x.classList.add('ok')});
     if(!ok&&chosenBtn)chosenBtn.classList.add('ng');
-    document.getElementById('n').innerHTML=`${ansNt(w)}<div class="row"><button class="main" id="nx">次へ</button></div>`;
+    if(!ej)autoSpeak(w.en);
+    document.getElementById('n').innerHTML=`${ansNt(w)}<div class="row">${ej?'':spkL(w.en,'発音を聞く')}<button class="main" id="nx">次へ</button></div>`;
     document.getElementById('nx').onclick=()=>{S.i++;qz()};
   };
   app.querySelectorAll('.opts button[data-i]').forEach(b=>b.onclick=()=>finish(+b.dataset.i===w.id,b));
   document.getElementById('unk').onclick=()=>finish(false,document.getElementById('unk'));
 }
 
-function ty(){
+function ty(listen){
   const w=S.list[S.i];if(!w)return done();
   let rev=0;
-  app.innerHTML=head()+`<div class="q">${esc(w.ja)}${initHint(w)}</div><div class="hint-box" id="hb"></div><input type="text" id="a" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" placeholder="英単語を入力"><div class="row"><button class="hbtn" id="hbtn">ヒント</button><button class="unk" id="unk">わからない</button><button class="main" id="go">答え合わせ</button></div><div id="m"></div>`;
+  app.innerHTML=head()+`${listen?`<div class="listen-box">${spkL(w.en,'もう一度聞く')}${spkL(w.en,'ゆっくり聞く',0.6)}</div>`:`<div class="q">${esc(w.ja)}${initHint(w)}</div>`}<div class="hint-box" id="hb"></div><input type="text" id="a" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" placeholder="${listen?'聞こえた英単語を入力':'英単語を入力'}"><div class="row"><button class="hbtn" id="hbtn">ヒント</button><button class="unk" id="unk">わからない</button><button class="main" id="go">答え合わせ</button></div><div id="m"></div>`;
   const a=document.getElementById('a'),unk=document.getElementById('unk'),goBtn=document.getElementById('go'),hbtn=document.getElementById('hbtn'),hb=document.getElementById('hb');
   a.focus();
+  if(listen)speak(w.en);
   hbtn.onclick=()=>{
     rev++;
     hb.textContent=makeMask(w.en,rev);
@@ -592,7 +679,7 @@ function ty(){
   };
   let done_=false;
   const judge=giveUp=>{
-    if(done_){S.i++;return ty()}
+    if(done_){S.i++;return ty(listen)}
     done_=true;
     const prevCnt=store[w.id]||0;
     const ok=!giveUp&&norm(a.value)===norm(w.en);
@@ -600,7 +687,8 @@ function ty(){
     a.disabled=true;a.classList.add(ok?'ok':'ng');
     unk.hidden=true;hbtn.hidden=true;
     const mEl=document.getElementById('m');
-    mEl.innerHTML=`<div class="msg ${ok?'':'bad'}" id="jmsg">${ok?'正解':'不正解'}:<b>${esc(w.en)}</b></div>${(!ok&&!giveUp)?'<div class="row" id="ovrow"><button class="hbtn" id="ovbtn">正解にする</button></div>':''}${ansNt(w)}`;
+    mEl.innerHTML=`<div class="msg ${ok?'':'bad'}" id="jmsg">${ok?'正解':'不正解'}:<b>${esc(w.en)}</b>${spk(w.en)}${listen?`<br><span>${esc(w.ja)}</span>`:''}</div>${(!ok&&!giveUp)?'<div class="row" id="ovrow"><button class="hbtn" id="ovbtn">正解にする</button></div>':''}${ansNt(w)}`;
+    if(!listen)autoSpeak(w.en);
     const ov=document.getElementById('ovbtn');
     if(ov){
       ov.onclick=()=>{
@@ -612,7 +700,7 @@ function ty(){
         a.classList.remove('ng');a.classList.add('ok');
         const jm=document.getElementById('jmsg');
         jm.className='msg';
-        jm.innerHTML=`正解に変更:<b>${esc(w.en)}</b>`;
+        jm.innerHTML=`正解に変更:<b>${esc(w.en)}</b>${spk(w.en)}`;
         document.getElementById('ovrow').remove();
       };
     }
@@ -623,13 +711,31 @@ function ty(){
   document.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();judge(false)}};
 }
 
+function lc(){
+  const w=S.list[S.i];if(!w)return done();
+  const opts=shuffle([w,...shuffle(W.filter(x=>x.id!==w.id&&x.ja!==w.ja)).slice(0,3)]);
+  app.innerHTML=head()+`<div class="listen-box">${spkL(w.en,'もう一度聞く')}${spkL(w.en,'ゆっくり聞く',0.6)}</div><div class="opts">${opts.map(o=>`<button data-i="${o.id}">${esc(o.ja)}</button>`).join('')}<button class="unk" id="unk">わからない</button></div><div id="n"></div>`;
+  speak(w.en);
+  let ans=false;
+  const finish=(ok,chosenBtn)=>{
+    if(ans)return;ans=true;mark(w,ok);
+    app.querySelectorAll('.opts button[data-i]').forEach(x=>{if(+x.dataset.i===w.id)x.classList.add('ok')});
+    if(!ok&&chosenBtn)chosenBtn.classList.add('ng');
+    document.getElementById('n').innerHTML=`<div class="msg ${ok?'':'bad'}">${ok?'正解':'不正解'}:<b>${esc(w.en)}</b>${spk(w.en)}</div>${ansNt(w)}<div class="row"><button class="main" id="nx">次へ</button></div>`;
+    document.getElementById('nx').onclick=()=>{S.i++;lc()};
+  };
+  app.querySelectorAll('.opts button[data-i]').forEach(b=>b.onclick=()=>finish(+b.dataset.i===w.id,b));
+  document.getElementById('unk').onclick=()=>finish(false,document.getElementById('unk'));
+}
+function lt(){return ty(true)}
+
 function mt(){
   if(S.i>=S.list.length)return done();
   const g=S.list.slice(S.i,S.i+6),missed=new Set();let se=null,sj=null,left=g.length;
   app.innerHTML=head()+`<div class="cols"><div id="e">${shuffle(g).map(w=>`<button data-i="${w.id}">${esc(w.en)}</button>`).join('')}</div><div id="j">${shuffle(g).map(w=>`<button data-i="${w.id}">${esc(w.ja)}</button>`).join('')}</div></div>`;
   const pick=(side,b)=>{
     app.querySelectorAll(`#${side} button`).forEach(x=>x.classList.remove('sel'));b.classList.add('sel');
-    if(side==='e')se=b;else sj=b;
+    if(side==='e'){se=b;autoSpeak(byId[b.dataset.i].en)}else sj=b;
     if(!se||!sj)return;
     const a=se,c=sj;se=sj=null;
     if(a.dataset.i===c.dataset.i){
@@ -648,7 +754,7 @@ function done(){
   document.onkeydown=null;
   const w=S.wrong.map(i=>byId[i]);
   app.innerHTML=`<h1>おつかれさまでした</h1><div class="score">${S.ok} / ${S.list.length}</div>
-  ${w.length?`<h2>間違えた問題(${w.length}語・保存済み)</h2><div class="list">${w.map(x=>`<div><div style="flex:1"><b>${esc(x.en)}</b> <span>${esc(x.ja)}</span>${nt(x)}</div></div>`).join('')}</div><div class="row"><button class="main" id="rt">間違えた問題だけもう一度</button></div>`:'<p style="text-align:center">全問正解です。</p>'}
+  ${w.length?`<h2>間違えた問題(${w.length}語・保存済み)</h2><div class="list">${w.map(x=>`<div><div style="flex:1"><b>${esc(x.en)}</b>${spk(x.en)} <span>${esc(x.ja)}</span>${nt(x)}</div></div>`).join('')}</div><div class="row"><button class="main" id="rt">間違えた問題だけもう一度</button></div>`:'<p style="text-align:center">全問正解です。</p>'}
   <div class="row"><button id="hm">ホームへ</button></div>`;
   document.getElementById('hm').onclick=home;
   const rt=document.getElementById('rt');if(rt)rt.onclick=()=>start(S.mode,w,S.dir,true,false);
@@ -657,7 +763,7 @@ function done(){
 function review(){
   const ids=Object.keys(store).map(Number).filter(i=>byId[i]).sort((a,b)=>a-b);
   app.innerHTML=`<div class="head"><span>間違えた問題 ${ids.length}語</span><button onclick="home()">戻る</button></div><h2>一覧</h2>
-  ${ids.length?`<div class="list">${ids.map(i=>`<div><div><b>${esc(byId[i].en)}</b><br><span>${esc(byId[i].ja)} 間違い${store[i]}回</span>${nt(byId[i])}</div><button class="x" data-d="${i}">覚えた</button></div>`).join('')}</div><div class="row"><button id="cl">すべて消す</button></div>`:'<p>まだありません。</p>'}`;
+  ${ids.length?`<div class="list">${ids.map(i=>`<div><div><b>${esc(byId[i].en)}</b>${spk(byId[i].en)}<br><span>${esc(byId[i].ja)} 間違い${store[i]}回</span>${nt(byId[i])}</div><button class="x" data-d="${i}">覚えた</button></div>`).join('')}</div><div class="row"><button id="cl">すべて消す</button></div>`:'<p>まだありません。</p>'}`;
   app.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>{delete store[b.dataset.d];save();review()});
   const cl=document.getElementById('cl');if(cl)cl.onclick=()=>{if(confirm('保存した間違いをすべて消しますか?')){store={};save();review()}};
 }
