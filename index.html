@@ -84,7 +84,9 @@ button.hbtn{min-height:44px;font-size:17px;color:var(--acc);border-color:var(--a
 .saved-item button.del{width:auto;padding:0 14px;font-size:15px;color:var(--sub)}
 button.spk{width:44px;min-height:44px;padding:0;border-radius:999px;color:var(--acc);border-color:var(--acc);background:transparent;flex-shrink:0;vertical-align:middle;margin-left:8px;display:inline-flex}
 button.spk svg{width:22px;height:22px}
-.card button.spk{margin:12px 0 0;display:flex}
+.card button.spk{margin:12px 4px 0;display:inline-flex}
+button.spk.kana{font-size:16px;font-weight:700;margin-left:4px}
+.list button.spk.kana{font-size:14px}
 .list button.spk{width:38px;min-height:38px;margin-left:6px}
 .list button.spk svg{width:19px;height:19px}
 .msg button.spk{margin-left:8px}
@@ -94,6 +96,35 @@ button.spkL svg{width:28px;height:28px;flex-shrink:0}
 .listen-box{display:grid;gap:12px;margin:20px 0}
 details.set{margin-top:24px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:6px 16px 18px}
 details.set summary{cursor:pointer;color:var(--sub);font-size:17px;min-height:44px;display:flex;align-items:center}
+
+.grid button:last-child:nth-child(odd){grid-column:1/-1}
+.due-box{display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 16px;margin-bottom:6px;font-size:17px}
+.due-box button{width:auto;min-height:44px;padding:6px 16px;font-size:16px;flex-shrink:0}
+.due-box.none{color:var(--sub);font-size:15px}
+.blanks{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;align-items:center;margin:22px 0}
+.blanks .ch{display:inline-block;min-width:22px;text-align:center;font-size:32px;font-weight:600}
+.blanks .sp{display:inline-block;width:16px}
+.blanks input.bl{width:46px;min-height:58px;padding:0;text-align:center;font-size:30px;border-radius:8px;border:2px solid var(--acc);background:var(--panel);color:var(--ink)}
+.pr-word{text-align:center;margin:8px 0 6px}
+.pr-word b{font-size:40px}
+.pr-word .ja{font-size:24px;color:var(--acc);margin-top:6px}
+button.spkL.rec{color:var(--bad);border-color:var(--bad)}
+button.spkL.rec.on{background:var(--badbg)}
+.ta-time{text-align:center;font-size:46px;font-weight:600;color:var(--acc);margin:-10px 0 4px}
+.stat-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:12px 0}
+.stat-card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 10px;text-align:center}
+.stat-card b{display:block;font-size:30px;color:var(--acc);line-height:1.3}
+.stat-card span{font-size:14px;color:var(--sub)}
+.bars{display:flex;align-items:flex-end;gap:3px;height:140px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 8px 6px}
+.bars .bc{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;font-size:11px;color:var(--sub)}
+.bars .bc i{display:block;width:100%;background:var(--acc);border-radius:4px 4px 0 0;min-height:2px;margin-top:2px}
+.bars .bc.zero i{background:var(--line)}
+.bar-labels{display:flex;gap:3px;padding:4px 8px 0;font-size:11px;color:var(--sub)}
+.bar-labels span{flex:1;text-align:center}
+.dist{display:grid;gap:8px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.dist div{display:grid;grid-template-columns:130px 1fr 44px;gap:10px;align-items:center;font-size:15px}
+.dist i{display:block;height:10px;background:var(--acc);border-radius:5px;min-width:2px}
+.dist em{font-style:normal;text-align:right;color:var(--sub)}
 </style></head><body><main id="app"></main>
 <script src="data.js"></script>
 <script src="data2.js"></script>
@@ -251,6 +282,7 @@ function applyUnlocked(id,title,obj){
   }).filter(x=>x.en&&x.ja);
   byId=Object.fromEntries(W.map(w=>[w.id,w]));
   loadWrong(id);
+  loadProgress(id);
 }
 
 function lockScreen(errMsg){
@@ -348,27 +380,46 @@ async function boot(){
 
 /* ===== 音声(発音) ===== */
 const TTS_KEY='vocab-tts-v1';
-const TTS={ok:'speechSynthesis' in window&&typeof SpeechSynthesisUtterance!=='undefined',auto:false,rate:0.9,voice:''};
-try{const o=JSON.parse(localStorage.getItem(TTS_KEY)||'{}');if(typeof o.auto==='boolean')TTS.auto=o.auto;if(typeof o.rate==='number')TTS.rate=o.rate;if(typeof o.voice==='string')TTS.voice=o.voice}catch(e){}
-const ttsSave=()=>{try{localStorage.setItem(TTS_KEY,JSON.stringify({auto:TTS.auto,rate:TTS.rate,voice:TTS.voice}))}catch(e){}};
+const TTS={ok:'speechSynthesis' in window&&typeof SpeechSynthesisUtterance!=='undefined',auto:false,rate:0.9,slow:0.4,kana:true,voice:''};
+try{const o=JSON.parse(localStorage.getItem(TTS_KEY)||'{}');if(typeof o.auto==='boolean')TTS.auto=o.auto;if(typeof o.rate==='number')TTS.rate=o.rate;if(typeof o.voice==='string')TTS.voice=o.voice;if(typeof o.slow==='number')TTS.slow=o.slow;if(typeof o.kana==='boolean')TTS.kana=o.kana}catch(e){}
+const ttsSave=()=>{try{localStorage.setItem(TTS_KEY,JSON.stringify({auto:TTS.auto,rate:TTS.rate,slow:TTS.slow,kana:TTS.kana,voice:TTS.voice}))}catch(e){}};
 const SPK_SVG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/></svg>';
-const spk=t=>TTS.ok?`<button type="button" class="spk" data-spk="${esc(t)}" aria-label="発音を聞く">${SPK_SVG}</button>`:'';
-const spkL=(t,label,rate)=>TTS.ok?`<button type="button" class="spkL" data-spk="${esc(t)}"${rate?` data-rate="${rate}"`:''}>${SPK_SVG}<span>${label}</span></button>`:'';
+const spk=t=>TTS.ok?`<button type="button" class="spk" data-spk="${esc(t)}" aria-label="発音を聞く">${SPK_SVG}</button>${TTS.kana?`<button type="button" class="spk kana" data-spk="${esc(t)}" data-kana="1" aria-label="カタカナ英語で聞く">カ</button>`:''}`:'';
+const spkL=(t,label,rate,kana)=>TTS.ok&&(!kana||TTS.kana)?`<button type="button" class="spkL" data-spk="${esc(t)}"${rate?` data-rate="${rate}"`:''}${kana?' data-kana="1"':''}>${SPK_SVG}<span>${label}</span></button>`:'';
+const VOICE_NOVELTY=new Set(['Albert','Bad News','Bahh','Bells','Boing','Bubbles','Cellos','Good News','Jester','Organ','Superstar','Trinoids','Whisper','Wobble','Zarvox','Fred','Junior','Ralph','Kathy','Princess','Eddy','Flo','Grandma','Grandpa','Reed','Rocko','Sandy','Shelley']);
+const VOICE_REGIONS=[['en-US','米国'],['en-GB','英国'],['en-AU','豪州']];
+const voiceBase=v=>v.name.split(' (')[0].trim();
+const voiceHQ=v=>/premium|enhanced|siri/i.test(v.name);
 const enVoices=()=>{
   if(!TTS.ok)return[];
-  const rank=v=>{const l=v.lang.replace('_','-');return l==='en-US'?0:l==='en-GB'?1:2};
-  return speechSynthesis.getVoices().filter(v=>/^en/i.test(v.lang)).sort((a,b)=>rank(a)-rank(b)||a.name.localeCompare(b.name));
+  const seen=new Set();
+  return speechSynthesis.getVoices().filter(v=>{
+    const l=v.lang.replace('_','-');
+    if(!VOICE_REGIONS.some(r=>r[0]===l))return false;
+    if(VOICE_NOVELTY.has(voiceBase(v)))return false;
+    const k=l+'|'+voiceBase(v)+'|'+voiceHQ(v);
+    if(seen.has(k))return false;seen.add(k);return true;
+  }).sort((a,b)=>(voiceHQ(b)-voiceHQ(a))||voiceBase(a).localeCompare(voiceBase(b)));
 };
 const speakText=t=>String(t).replace(/[()（）［］\[\]]/g,' ').replace(/[~～〜…]/g,' ').replace(/\bsth\b/gi,'something').replace(/\bsb\b/gi,'somebody').replace(/\//g,', ').replace(/\s+/g,' ').trim();
 let ttsTimer=0;
-function speak(text,rate){
+function speak(text,rate,kana,onend){
   if(!TTS.ok)return;
   const t=speakText(text);if(!t)return;
   const synth=speechSynthesis;
   const u=new SpeechSynthesisUtterance(t);
-  u.lang='en-US';
   u.rate=rate||TTS.rate;
-  if(TTS.voice){const v=synth.getVoices().find(x=>x.voiceURI===TTS.voice);if(v){u.voice=v;u.lang=v.lang}}
+  if(onend)u.onend=onend;
+  const vs=synth.getVoices();
+  if(kana){
+    // 日本語の声に英語を読ませる = カタカナ英語っぽい発音
+    const jv=vs.find(v=>/kyoko/i.test(v.name)&&/^ja/i.test(v.lang))||vs.find(v=>/^ja/i.test(v.lang));
+    u.lang='ja-JP';if(jv)u.voice=jv;
+  }else{
+    u.lang='en-US';
+    if(TTS.voice.indexOf('lang:')===0)u.lang=TTS.voice.slice(5);
+    else if(TTS.voice){const v=vs.find(x=>x.voiceURI===TTS.voice);if(v){u.voice=v;u.lang=v.lang}}
+  }
   clearTimeout(ttsTimer);
   const go=()=>{try{synth.resume()}catch(e){}synth.speak(u)};
   if(synth.speaking||synth.pending){synth.cancel();ttsTimer=setTimeout(go,80)}else go();
@@ -382,37 +433,317 @@ if(TTS.ok){
     const b=e.target.closest&&e.target.closest('[data-spk]');
     if(!b)return;
     e.stopPropagation();e.preventDefault();
-    speak(b.dataset.spk,b.dataset.rate?parseFloat(b.dataset.rate):0);
+    const r=b.dataset.rate==='slow'?TTS.slow:(parseFloat(b.dataset.rate)||0);
+    speak(b.dataset.spk,r,b.dataset.kana==='1');
   },true);
   try{speechSynthesis.addEventListener('voiceschanged',()=>fillVoices())}catch(e){}
 }
 function ttsSettingsHtml(){
   if(!TTS.ok)return'<p class="msg bad">この端末・ブラウザは音声読み上げに対応していません。</p>';
+  const opt=(arr,cur)=>arr.map(([v,t])=>`<option value="${v}"${cur===v?' selected':''}>${t}</option>`).join('');
   return`<details class="set"><summary>音声設定</summary>
   <label class="chk"><input type="checkbox" id="tauto"${TTS.auto?' checked':''}>英語を自動で発音する（カード・クイズ・入力など）</label>
-  <label for="trate">読み上げ速度</label>
-  <select id="trate">${[[0.6,'ゆっくり'],[0.75,'やや遅め'],[0.9,'ふつう'],[1,'はやめ']].map(([v,t])=>`<option value="${v}"${TTS.rate===v?' selected':''}>${t}</option>`).join('')}</select>
+  <label class="chk"><input type="checkbox" id="tkana"${TTS.kana?' checked':''}>カタカナ英語ボタン（カ）を表示する</label>
+  <label for="trate">読み上げ速度（ふつう）</label>
+  <select id="trate">${opt([[0.6,'ゆっくり'],[0.75,'やや遅め'],[0.9,'ふつう'],[1,'はやめ']],TTS.rate)}</select>
+  <label for="tslow">「ゆっくり聞く」の速さ</label>
+  <select id="tslow">${opt([[0.25,'とてもゆっくり'],[0.4,'ゆっくり'],[0.55,'やや遅め']],TTS.slow)}</select>
   <label for="tvoice">声</label><select id="tvoice"></select>
-  <button type="button" id="ttest" class="hbtn" style="margin-top:14px">試し聞き</button>
+  <div class="row"><button type="button" id="ttest" class="hbtn">試し聞き</button><button type="button" id="ttestslow" class="hbtn">ゆっくり</button><button type="button" id="ttestkana" class="hbtn">カタカナ</button></div>
   </details>`;
 }
 function fillVoices(){
   const sel=document.getElementById('tvoice');if(!sel)return;
-  sel.innerHTML='<option value="">おまかせ（米国英語）</option>'+enVoices().map(v=>`<option value="${esc(v.voiceURI)}">${esc(v.name)}（${esc(v.lang)}）</option>`).join('');
+  const vs=enVoices();
+  let h='<option value="">おまかせ（米国英語）</option><option value="lang:en-GB">おまかせ（英国英語）</option>';
+  for(const [code,label] of VOICE_REGIONS){
+    const g=vs.filter(v=>v.lang.replace('_','-')===code);
+    if(g.length)h+=`<optgroup label="${label}の声">${g.map(v=>`<option value="${esc(v.voiceURI)}">${esc(voiceBase(v))}${voiceHQ(v)?'（高品質）':''}</option>`).join('')}</optgroup>`;
+  }
+  sel.innerHTML=h;
   sel.value=TTS.voice;
 }
 function initTtsSettings(){
   if(!TTS.ok)return;
   fillVoices();
-  const au=document.getElementById('tauto'),ra=document.getElementById('trate'),vo=document.getElementById('tvoice'),te=document.getElementById('ttest');
+  const g=id=>document.getElementById(id);
+  const au=g('tauto'),ka=g('tkana'),ra=g('trate'),sl=g('tslow'),vo=g('tvoice');
   if(!au)return;
-  const demo=()=>speak('Hello. This is a pronunciation test.');
+  const sample='Hello. This is a pronunciation test.';
   au.onchange=()=>{TTS.auto=au.checked;ttsSave()};
-  ra.onchange=()=>{TTS.rate=parseFloat(ra.value)||0.9;ttsSave();demo()};
-  vo.onchange=()=>{TTS.voice=vo.value;ttsSave();demo()};
-  te.onclick=demo;
+  ka.onchange=()=>{TTS.kana=ka.checked;ttsSave()};
+  ra.onchange=()=>{TTS.rate=parseFloat(ra.value)||0.9;ttsSave();speak(sample)};
+  sl.onchange=()=>{TTS.slow=parseFloat(sl.value)||0.4;ttsSave();speak(sample,TTS.slow)};
+  vo.onchange=()=>{TTS.voice=vo.value;ttsSave();speak(sample)};
+  g('ttest').onclick=()=>speak(sample);
+  g('ttestslow').onclick=()=>speak(sample,TTS.slow);
+  g('ttestkana').onclick=()=>speak(sample,0,true);
 }
 /* ===== /音声 ===== */
+
+/* ===== 学習管理: 復習スケジュール(SRS)と学習記録 ===== */
+let srs={},stats={};
+const SRS_DAYS=[0,1,3,7,14,30];
+const SRS_LABELS=['要復習（間違い直後）','1日後に復習','3日後に復習','1週間後に復習','2週間後に復習','1か月後（定着）'];
+function loadProgress(id){
+  try{srs=JSON.parse(localStorage.getItem('vocab-srs-'+id)||'{}')||{}}catch(e){srs={}}
+  try{stats=JSON.parse(localStorage.getItem('vocab-stats-'+id)||'{}')||{}}catch(e){stats={}}
+}
+const saveSrs=()=>{try{localStorage.setItem('vocab-srs-'+BOOK_ID,JSON.stringify(srs))}catch(e){}};
+const saveStats=()=>{try{localStorage.setItem('vocab-stats-'+BOOK_ID,JSON.stringify(stats))}catch(e){}};
+const dkey=t=>{const d=new Date(t||Date.now());return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const isDue=id=>!!(srs[id]&&srs[id].d<=Date.now());
+function srsMark(id,ok){
+  const now=Date.now(),e=srs[id]||{b:0,d:0,m:0};
+  if(ok){
+    // 期限が来ている(または初回)ときだけ段階を上げる。先取り復習では上がらない
+    if(!e.d||e.d<=now){e.b=Math.min(5,(e.b||0)+1);e.d=now+SRS_DAYS[e.b]*864e5}
+  }else{e.b=0;e.d=now;e.m=(e.m||0)+1}
+  srs[id]=e;saveSrs();
+}
+function statAdd(ok){
+  const k=dkey(),e=stats[k]||(stats[k]={a:0,c:0});
+  e.a++;if(ok)e.c++;saveStats();
+}
+function statFix(){const e=stats[dkey()];if(e){e.c++;saveStats()}}
+
+function statsView(){
+  const today=stats[dkey()]||{a:0,c:0};
+  let streak=0;const d=new Date();
+  if(!(stats[dkey(d)]&&stats[dkey(d)].a))d.setDate(d.getDate()-1);
+  while(stats[dkey(d)]&&stats[dkey(d)].a){streak++;d.setDate(d.getDate()-1)}
+  let total=0,totalC=0;for(const k in stats){total+=stats[k].a||0;totalC+=stats[k].c||0}
+  const days=[];
+  for(let i=13;i>=0;i--){const x=new Date();x.setDate(x.getDate()-i);const e=stats[dkey(x)]||{a:0,c:0};days.push({day:x.getDate(),a:e.a,c:e.c})}
+  const mx=Math.max(1,...days.map(x=>x.a));
+  const cnt=[0,0,0,0,0,0];let seen=0;
+  for(const w of W){const e=srs[w.id];if(e){seen++;cnt[Math.min(5,e.b||0)]++}}
+  const dueN=W.filter(w=>isDue(w.id)).length;
+  const rank=Object.entries(store).filter(([i])=>byId[i]).sort((a,b)=>b[1]-a[1]).slice(0,10);
+  const pct=(c,a)=>a?Math.round(c/a*100)+'%':'-';
+  app.innerHTML=`<div class="head"><span>学習記録</span><button onclick="home()">戻る</button></div>
+  <div class="stat-grid">
+    <div class="stat-card"><b>${today.a}</b><span>今日の回答数</span></div>
+    <div class="stat-card"><b>${pct(today.c,today.a)}</b><span>今日の正答率</span></div>
+    <div class="stat-card"><b>${streak}日</b><span>連続学習</span></div>
+    <div class="stat-card"><b>${total}</b><span>これまでの回答数（正答率 ${pct(totalC,total)}）</span></div>
+  </div>
+  <h2>直近14日間の回答数</h2>
+  <div class="bars">${days.map(x=>`<div class="bc${x.a?'':' zero'}">${x.a||''}<i style="height:${Math.round(x.a/mx*90)}px"></i></div>`).join('')}</div>
+  <div class="bar-labels">${days.map(x=>`<span>${x.day}</span>`).join('')}</div>
+  <h2>覚え具合（全${W.length}語）</h2>
+  <div class="dist">
+    <div><span>まだ未学習</span><i style="width:${(W.length-seen)/Math.max(1,W.length)*100}%"></i><em>${W.length-seen}</em></div>
+    ${cnt.map((c,i)=>`<div><span>${SRS_LABELS[i]}</span><i style="width:${c/Math.max(1,W.length)*100}%"></i><em>${c}</em></div>`).join('')}
+  </div>
+  <p style="color:var(--sub);font-size:16px">今日の復習の期限が来ている単語: <b style="color:var(--acc)">${dueN}語</b></p>
+  <h2>苦手ランキング（間違いの多い順）</h2>
+  ${rank.length?`<div class="list">${rank.map(([i,c],k)=>`<div><div style="flex:1"><span class="num">${k+1}</span><b>${esc(byId[i].en)}</b>${spk(byId[i].en)}<br><span>${esc(byId[i].ja)}　間違い${c}回</span></div></div>`).join('')}</div>`:'<p style="color:var(--sub)">まだありません。</p>'}
+  <div class="row"><button id="sreset">この単語帳の学習記録をリセット</button></div>`;
+  document.getElementById('sreset').onclick=()=>{
+    if(confirm('復習スケジュールと学習記録をリセットしますか?（間違えた問題の保存は消えません）')){srs={};stats={};saveSrs();saveStats();statsView()}
+  };
+}
+
+/* ===== 穴埋めスペル ===== */
+function fb(){
+  const w=S.list[S.i];if(!w)return done();
+  const chars=[...w.en];
+  const idx=[];chars.forEach((c,i)=>{if(/[a-zA-Z]/.test(c))idx.push(i)});
+  const cand=idx.length>3?idx.slice(1):idx;
+  const nb=Math.min(cand.length,Math.max(1,Math.round(idx.length*0.4)));
+  const blanks=new Set(shuffle(cand).slice(0,nb));
+  const cells=chars.map((c,i)=>blanks.has(i)
+    ?`<input class="bl" type="text" maxlength="1" data-i="${i}" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" aria-label="空欄">`
+    :c===' '?'<span class="sp"></span>':`<span class="ch">${esc(c)}</span>`).join('');
+  app.innerHTML=head()+`<div class="q">${esc(w.ja)}</div>${TTS.ok?`<div class="row">${spkL(w.en,'聞く')}${spkL(w.en,'ゆっくり','slow')}</div>`:''}<div class="blanks">${cells}</div><div class="row"><button class="unk" id="unk">わからない</button><button class="main" id="go">答え合わせ</button></div><div id="m"></div>`;
+  const inputs=[...app.querySelectorAll('.bl')],goBtn=document.getElementById('go'),unk=document.getElementById('unk');
+  if(TTS.ok)speak(w.en);
+  if(inputs[0])inputs[0].focus();
+  inputs.forEach((el,k)=>{
+    el.oninput=()=>{
+      el.value=el.value.slice(-1);
+      if(el.value){if(inputs[k+1])inputs[k+1].focus();else goBtn.focus()}
+    };
+    el.onkeydown=e=>{
+      if(e.key==='Backspace'&&!el.value&&inputs[k-1]){e.preventDefault();inputs[k-1].value='';inputs[k-1].focus()}
+    };
+    el.onfocus=()=>{try{el.select()}catch(e){}};
+  });
+  let fin=false;
+  const judge=giveUp=>{
+    if(fin){S.i++;return fb()}
+    fin=true;
+    let ok=!giveUp;
+    inputs.forEach(el=>{
+      const good=el.value.toLowerCase()===chars[+el.dataset.i].toLowerCase();
+      if(!good)ok=false;
+      el.disabled=true;el.classList.add(good?'ok':'ng');
+    });
+    mark(w,ok);
+    unk.hidden=true;
+    document.getElementById('m').innerHTML=`<div class="msg ${ok?'':'bad'}">${ok?'正解':'不正解'}:<b>${esc(w.en)}</b>${spk(w.en)}</div>${ansNt(w)}`;
+    goBtn.textContent='次へ';goBtn.focus();
+  };
+  goBtn.onclick=()=>judge(false);
+  unk.onclick=()=>judge(true);
+  document.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();judge(false)}};
+}
+
+/* ===== タイムアタック(60秒・4択) ===== */
+const TA_SEC=60;let taTimer=0;
+function stopTA(){clearInterval(taTimer);taTimer=0}
+function ta(){
+  stopTA();
+  S.pool=[...S.list];S.i=0;S.ok=0;S.taN=0;S.taLock=false;
+  S.taEnd=Date.now()+TA_SEC*1000;
+  taQ();
+  taTimer=setInterval(taTick,200);
+}
+function taQ(){
+  if(S.i>=S.list.length){S.list=shuffle(S.list);S.i=0}
+  const w=S.list[S.i];
+  const ej=S.dir==='ej',q=ej?w.en:w.ja,k=ej?'ja':'en';
+  const opts=shuffle([w,...shuffle(W.filter(x=>x.id!==w.id&&x[k]!==w[k])).slice(0,3)]);
+  const left=Math.max(0,S.taEnd-Date.now());
+  app.innerHTML=`<div class="head"><span>タイムアタック　正解 <b>${S.ok}</b></span><button onclick="home()">やめる</button></div><div class="bar"><i id="tab" style="width:${left/(TA_SEC*10)}%"></i></div><div class="ta-time" id="tat">${Math.ceil(left/1000)}</div><div class="q">${esc(q)}</div><div class="opts">${opts.map(o=>`<button data-i="${o.id}">${esc(o[k])}</button>`).join('')}</div>`;
+  if(ej)autoSpeak(w.en);
+  const SS=S;
+  app.querySelectorAll('.opts button').forEach(b=>b.onclick=()=>{
+    if(S.taLock)return;S.taLock=true;
+    const ok=+b.dataset.i===w.id;
+    mark(w,ok);S.taN++;
+    b.classList.add(ok?'ok':'ng');
+    if(!ok)app.querySelectorAll('.opts button').forEach(x=>{if(+x.dataset.i===w.id)x.classList.add('ok')});
+    setTimeout(()=>{if(S!==SS||!taTimer)return;S.taLock=false;S.i++;taQ()},ok?150:700);
+  });
+}
+function taTick(){
+  const left=Math.max(0,S.taEnd-Date.now());
+  const t=document.getElementById('tat'),b=document.getElementById('tab');
+  if(t)t.textContent=Math.ceil(left/1000);
+  if(b)b.style.width=(left/(TA_SEC*10))+'%';
+  if(left<=0)taFinish();
+}
+function taFinish(){
+  stopTA();
+  const key='vocab-ta-'+BOOK_ID+'-'+S.dir;
+  let best=0;try{best=parseInt(localStorage.getItem(key)||'0',10)||0}catch(e){}
+  const rec=S.ok>best;
+  if(rec){try{localStorage.setItem(key,String(S.ok))}catch(e){}}
+  const w=S.wrong.map(i=>byId[i]).filter(Boolean);
+  app.innerHTML=`<h1>タイムアップ！</h1><div class="score">${S.ok} 問正解</div>
+  <p style="text-align:center;color:var(--sub);margin-top:-8px">${S.taN}問中 ${S.ok}問（${S.taN?Math.round(S.ok/S.taN*100):0}%）　${rec?'ベスト更新！':'ベスト: '+best+'問'}</p>
+  ${w.length?`<h2>間違えた問題(${w.length}語・保存済み)</h2><div class="list">${w.map(x=>`<div><div style="flex:1"><b>${esc(x.en)}</b>${spk(x.en)} <span>${esc(x.ja)}</span>${nt(x)}</div></div>`).join('')}</div>`:''}
+  <div class="row"><button class="main" id="again">もう一度</button></div>
+  <div class="row"><button id="hm">ホームへ</button></div>`;
+  document.getElementById('hm').onclick=home;
+  document.getElementById('again').onclick=()=>start('ta',S.pool,S.dir,true,false);
+}
+
+/* ===== 発音練習(録音して聞き比べ・発音チェック) ===== */
+const SpeechRec=window.SpeechRecognition||window.webkitSpeechRecognition;
+const PR={mr:null,stream:null,url:null,audio:null,rec:null,tok:0};
+function prStop(){
+  PR.tok++;
+  try{if(PR.mr&&PR.mr.state==='recording'){PR.mr.onstop=null;PR.mr.stop()}}catch(e){}
+  try{if(PR.stream)PR.stream.getTracks().forEach(t=>t.stop())}catch(e){}
+  try{if(PR.rec){PR.rec.onend=null;PR.rec.abort()}}catch(e){}
+  try{if(PR.audio)PR.audio.pause()}catch(e){}
+  if(PR.url){try{URL.revokeObjectURL(PR.url)}catch(e){}}
+  PR.mr=PR.stream=PR.url=PR.audio=PR.rec=null;
+}
+const normSp=t=>String(t).toLowerCase().replace(/[^a-z0-9' ]+/g,' ').replace(/\s+/g,' ').trim();
+function pr(){
+  prStop();
+  const w=S.list[S.i];if(!w)return done();
+  S.prRes=S.prRes||{};
+  const canRec=!!(window.MediaRecorder&&navigator.mediaDevices&&navigator.mediaDevices.getUserMedia);
+  const canSR=!!SpeechRec;
+  app.innerHTML=head()+`<div class="pr-word"><b>${esc(w.en)}</b>${spk(w.en)}<div class="ja">${esc(w.ja)}</div>${nt(w)}</div>
+  <div class="listen-box">
+    ${spkL(w.en,'お手本を聞く')}${spkL(w.en,'ゆっくり聞く','slow')}
+    ${canRec?`<button type="button" class="spkL rec" id="rec"><span>● 録音する（最大6秒）</span></button>
+    <div class="row" id="recx" hidden style="margin-top:0"><button type="button" class="spkL" id="myp"><span>▶ 自分の声</span></button>${TTS.ok?'<button type="button" class="spkL" id="cmp"><span>⇄ 聞き比べ</span></button>':''}</div>`:''}
+    ${canSR?'<button type="button" class="spkL" id="chk"><span>🎤 発音チェック</span></button>':''}
+  </div>
+  ${(!canRec&&!canSR)?'<p class="msg bad">この端末・ブラウザでは録音と音声認識が使えません。お手本を聞いて真似してみましょう。</p>':''}
+  <div id="m"></div>
+  <div class="row"><button id="prv"${S.i?'':' disabled'}>前へ</button><button class="main" id="nx">次へ</button></div>`;
+  if(TTS.ok)speak(w.en);
+  const m=document.getElementById('m');
+  const playMine=()=>{if(!PR.url)return;try{if(PR.audio)PR.audio.pause()}catch(e){}PR.audio=new Audio(PR.url);PR.audio.play().catch(()=>{})};
+
+  const recBtn=document.getElementById('rec');
+  if(recBtn)recBtn.onclick=async()=>{
+    if(PR.mr&&PR.mr.state==='recording'){PR.mr.stop();return}
+    let stream;
+    try{stream=await navigator.mediaDevices.getUserMedia({audio:true})}
+    catch(e){m.innerHTML='<div class="msg bad">マイクを使えません。ブラウザのマイク許可を確認してください。</div>';return}
+    PR.stream=stream;
+    const type=['audio/mp4','audio/webm;codecs=opus','audio/webm','audio/ogg'].find(t=>MediaRecorder.isTypeSupported&&MediaRecorder.isTypeSupported(t))||'';
+    let mr;
+    try{mr=type?new MediaRecorder(stream,{mimeType:type}):new MediaRecorder(stream)}
+    catch(e){stream.getTracks().forEach(t=>t.stop());m.innerHTML='<div class="msg bad">録音を開始できませんでした。</div>';return}
+    const chunks=[];PR.mr=mr;
+    mr.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};
+    mr.onstop=()=>{
+      stream.getTracks().forEach(t=>t.stop());
+      recBtn.classList.remove('on');recBtn.firstElementChild.textContent='● 録音し直す';
+      if(!chunks.length)return;
+      if(PR.url)URL.revokeObjectURL(PR.url);
+      PR.url=URL.createObjectURL(new Blob(chunks,{type:mr.mimeType||type||'audio/mp4'}));
+      document.getElementById('recx').hidden=false;
+    };
+    mr.start();
+    recBtn.classList.add('on');recBtn.firstElementChild.textContent='■ 停止';
+    setTimeout(()=>{if(mr.state==='recording')mr.stop()},6000);
+  };
+  const myp=document.getElementById('myp');if(myp)myp.onclick=playMine;
+  const cmp=document.getElementById('cmp');
+  if(cmp)cmp.onclick=()=>{
+    const my=++PR.tok;
+    speak(w.en,0,false,()=>{if(my===PR.tok)setTimeout(()=>{if(my===PR.tok)playMine()},350)});
+  };
+
+  const chk=document.getElementById('chk');
+  if(chk)chk.onclick=()=>{
+    if(PR.rec){try{PR.rec.stop()}catch(e){}return}
+    let r;try{r=new SpeechRec()}catch(e){m.innerHTML='<div class="msg bad">音声認識を開始できませんでした。</div>';return}
+    r.lang='en-US';r.interimResults=false;r.maxAlternatives=5;r.continuous=false;
+    PR.rec=r;m.innerHTML='';
+    chk.firstElementChild.textContent='🎤 聞いています…（タップで中止）';
+    let got=false;
+    r.onresult=ev=>{
+      got=true;
+      const alts=Array.from(ev.results[0]).map(a=>a.transcript);
+      const t=normSp(speakText(w.en)),tj=t.replace(/ /g,'');
+      const ok=alts.some(a=>{const n=normSp(a);return n===t||n.replace(/ /g,'')===tj});
+      if(ok)S.prRes[w.id]='ok';else if(S.prRes[w.id]!=='ok')S.prRes[w.id]='ng';
+      m.innerHTML=`<div class="msg ${ok?'':'bad'}">${ok?'合格！':'もう一度'}　聞き取られた言葉: <b>${esc(alts[0]||'')}</b></div>`;
+    };
+    r.onerror=ev=>{
+      got=true;
+      const map={'not-allowed':'マイクと音声認識の許可が必要です','service-not-allowed':'音声認識が使えません（設定の音声入力・Siriを確認）','no-speech':'声が聞こえませんでした','network':'音声認識にはネット接続が必要です','audio-capture':'マイクが見つかりません'};
+      m.innerHTML=`<div class="msg bad">${map[ev.error]||'音声認識エラー: '+esc(ev.error)}</div>`;
+    };
+    r.onend=()=>{PR.rec=null;chk.firstElementChild.textContent='🎤 発音チェック';if(!got)m.innerHTML='<div class="msg bad">うまく聞き取れませんでした</div>'};
+    try{r.start()}catch(e){PR.rec=null;chk.firstElementChild.textContent='🎤 発音チェック'}
+  };
+  document.getElementById('nx').onclick=()=>{S.i++;pr()};
+  document.getElementById('prv').onclick=()=>{if(S.i>0){S.i--;pr()}};
+}
+function donePr(){
+  prStop();
+  const res=S.prRes||{};
+  const tried=Object.keys(res),okN=tried.filter(i=>res[i]==='ok').length;
+  const ng=tried.filter(i=>res[i]==='ng').map(i=>byId[i]).filter(Boolean);
+  app.innerHTML=`<h1>おつかれさまでした</h1>${tried.length?`<div class="score">${okN} / ${tried.length}</div><p style="text-align:center;color:var(--sub);margin-top:-8px">発音チェック 合格 / 挑戦</p>`:'<p style="text-align:center">発音チェックは使っていません。</p>'}
+  ${ng.length?`<h2>もう少し練習（${ng.length}語）</h2><div class="list">${ng.map(x=>`<div><div style="flex:1"><b>${esc(x.en)}</b>${spk(x.en)} <span>${esc(x.ja)}</span></div></div>`).join('')}</div><div class="row"><button class="main" id="rt">この単語をもう一度練習</button></div>`:''}
+  <div class="row"><button id="hm">ホームへ</button></div>`;
+  document.getElementById('hm').onclick=home;
+  const rt=document.getElementById('rt');if(rt)rt.onclick=()=>start('pr',ng,S.dir,true,false);
+}
 
 let S={},last={rng:'',pos:'all',dir:'ej',from:1,to:100};
 const getNote=w=>NOTES&&(NOTES[w.id]||NOTES[String(w.id).padStart(3,'0')]||NOTES[String(Number(w.id))]);
@@ -433,15 +764,17 @@ const makeMask=(en,rev)=>{
     return shown<=rev?ch:'_';
   }).join(' ');
 };
-const TEST_MODES={fc:'フラッシュカード',qz:'4択クイズ',ty:'日→英 入力',mt:'マッチング',lc:'リスニング 4択',lt:'リスニング 書き取り'};
+const TEST_MODES={fc:'フラッシュカード',qz:'4択クイズ',ty:'日→英 入力',mt:'マッチング',lc:'リスニング 4択',lt:'リスニング 書き取り',fb:'穴埋めスペル',pr:'発音練習',ta:'タイムアタック'};
 const MODES={...TEST_MODES,ls:'単語一覧・流し見'};
 
 function home(){
+  stopTA();prStop();document.onkeydown=null;
   if(!W.length)return lockScreen();
   const maxId=W.reduce((m,w)=>Math.max(m,w.id),0);
   const cnt=(lo,hi)=>W.filter(w=>w.id>=lo&&w.id<=hi).length;
   const opt=(lo,hi,t)=>{const c=cnt(lo,hi);return`<option value="${lo}-${hi}"${c?'':' disabled'}>${t}${c?'':'(未登録)'}</option>`};
   const n=Object.keys(store).filter(i=>byId[i]).length;
+  const dueList=W.filter(w=>isDue(w.id));
   const useUnits=BOOK_ID==='1';
   let unitHtml='';
   if(useUnits){
@@ -454,10 +787,12 @@ function home(){
   const posCnt=p=>W.filter(w=>w.pos.includes(p)).length;
   app.innerHTML=`<div class="head"><span>全${W.length}語</span><button id="lk">単語帳切替・ロック</button></div>
   <h1>${esc(BOOK_TITLE)}</h1>
+  ${dueList.length?`<div class="due-box"><span>今日の復習: <b>${dueList.length}語</b></span><button class="main" id="dueGo">復習スタート</button></div>`:'<div class="due-box none">今日の復習はありません</div>'}
   <label for="rng">出題範囲(テストはランダム・一覧は番号順)</label><select id="rng">
   <option value="all">${W.length}問 全部</option>
   <option value="custom">番号を指定（開始〜終了）</option>
   <option value="wrong">間違えた問題のみ(${n}語)</option>
+  <option value="due">今日の復習(${dueList.length}語)</option>
   ${unitHtml}</select>
   <div class="range-box" id="cbox" hidden>
     <input type="number" id="rfrom" min="1" max="${maxId}" value="${last.from}" aria-label="開始番号">
@@ -477,6 +812,7 @@ function home(){
   <select id="dir"><option value="ej">英語 → 日本語</option><option value="je">日本語 → 英語</option></select>
   <div class="grid">${Object.entries(TEST_MODES).map(([k,v])=>`<button class="main" data-m="${k}">${v}</button>`).join('')}</div>
   <button class="sub-main" data-m="ls">単語一覧・流し見</button>
+  <button class="sub-main" id="stbtn">学習記録</button>
   <h2>間違えた問題</h2><button id="rv">一覧を見る(${n}語)</button>${ttsSettingsHtml()}`;
   document.getElementById('lk').onclick=()=>{
     W=[];byId={};NOTES={};
@@ -495,26 +831,30 @@ function home(){
     let pool;
     if(r.value==='all')pool=W;
     else if(r.value==='wrong')pool=Object.keys(store).map(Number).filter(i=>byId[i]).map(i=>byId[i]);
+    else if(r.value==='due')pool=dueList;
     else if(r.value==='custom')pool=W.filter(w=>w.id>=from&&w.id<=to);
     else{const[a,z]=r.value.split('-').map(Number);pool=W.filter(w=>w.id>=a&&w.id<=z)}
     if(pSel.value!=='all')pool=pool.filter(w=>w.pos.includes(pSel.value));
-    if(!pool.length){alert(r.value==='wrong'?'該当する間違えた問題がありません':'この範囲・品詞に問題がありません');return}
+    if(!pool.length){alert(r.value==='wrong'?'該当する間違えた問題がありません':r.value==='due'?'復習の期限が来ている単語はありません':'この範囲・品詞に問題がありません');return}
     const isList=b.dataset.m==='ls';
     start(b.dataset.m,pool,d.value,!isList,r.value==='wrong',pSel.value)});
   document.getElementById('rv').onclick=review;
+  document.getElementById('stbtn').onclick=statsView;
+  const dg=document.getElementById('dueGo');if(dg)dg.onclick=()=>start('qz',dueList,d.value,true,false);
   initTtsSettings();
 }
 
 function start(mode,pool,dir,shuf,fromWrong,initPos='all'){
-  if((mode==='qz'||mode==='lc')&&W.length<4){alert('4択には4語以上のデータが必要です');return}
+  if((mode==='qz'||mode==='lc'||mode==='ta')&&W.length<4){alert('4択には4語以上のデータが必要です');return}
   if((mode==='lc'||mode==='lt')&&!TTS.ok){alert('この端末・ブラウザは音声読み上げに対応していません');return}
   const ordered=shuf?shuffle(pool):[...pool].sort((a,b)=>a.id-b.id);
   S={mode,list:ordered,i:0,ok:0,wrong:[],dir,fromWrong,shuf,initPos};
   run();
 }
-const run=()=>({fc,qz,ty,mt,ls,lc,lt})[S.mode]();
+const run=()=>({fc,qz,ty,mt,ls,lc,lt,fb,pr,ta})[S.mode]();
 function head(){return`<div class="head"><span>${MODES[S.mode]} ${Math.min(S.i+1,S.list.length)} / ${S.list.length}</span><button onclick="home()">終了</button></div><div class="bar"><i style="width:${S.i/S.list.length*100}%"></i></div>`}
 function mark(w,ok){
+  srsMark(w.id,ok);statAdd(ok);
   if(ok){S.ok++;if(S.fromWrong){delete store[w.id];save()}}
   else{if(!S.wrong.includes(w.id))S.wrong.push(w.id);store[w.id]=(store[w.id]||0)+1;save()}
 }
@@ -656,7 +996,7 @@ function qz(){
     app.querySelectorAll('.opts button[data-i]').forEach(x=>{if(+x.dataset.i===w.id)x.classList.add('ok')});
     if(!ok&&chosenBtn)chosenBtn.classList.add('ng');
     if(!ej)autoSpeak(w.en);
-    document.getElementById('n').innerHTML=`${ansNt(w)}<div class="row">${ej?'':spkL(w.en,'発音を聞く')}<button class="main" id="nx">次へ</button></div>`;
+    document.getElementById('n').innerHTML=`${ansNt(w)}<div class="row">${ej?'':spkL(w.en,'発音')+spkL(w.en,'カタカナ',0,true)}<button class="main" id="nx">次へ</button></div>`;
     document.getElementById('nx').onclick=()=>{S.i++;qz()};
   };
   app.querySelectorAll('.opts button[data-i]').forEach(b=>b.onclick=()=>finish(+b.dataset.i===w.id,b));
@@ -666,7 +1006,7 @@ function qz(){
 function ty(listen){
   const w=S.list[S.i];if(!w)return done();
   let rev=0;
-  app.innerHTML=head()+`${listen?`<div class="listen-box">${spkL(w.en,'もう一度聞く')}${spkL(w.en,'ゆっくり聞く',0.6)}</div>`:`<div class="q">${esc(w.ja)}${initHint(w)}</div>`}<div class="hint-box" id="hb"></div><input type="text" id="a" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" placeholder="${listen?'聞こえた英単語を入力':'英単語を入力'}"><div class="row"><button class="hbtn" id="hbtn">ヒント</button><button class="unk" id="unk">わからない</button><button class="main" id="go">答え合わせ</button></div><div id="m"></div>`;
+  app.innerHTML=head()+`${listen?`<div class="listen-box">${spkL(w.en,'もう一度聞く')}${spkL(w.en,'ゆっくり聞く','slow')}</div>`:`<div class="q">${esc(w.ja)}${initHint(w)}</div>`}<div class="hint-box" id="hb"></div><input type="text" id="a" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" placeholder="${listen?'聞こえた英単語を入力':'英単語を入力'}"><div class="row"><button class="hbtn" id="hbtn">ヒント</button><button class="unk" id="unk">わからない</button><button class="main" id="go">答え合わせ</button></div><div id="m"></div>`;
   const a=document.getElementById('a'),unk=document.getElementById('unk'),goBtn=document.getElementById('go'),hbtn=document.getElementById('hbtn'),hb=document.getElementById('hb');
   a.focus();
   if(listen)speak(w.en);
@@ -682,6 +1022,7 @@ function ty(listen){
     if(done_){S.i++;return ty(listen)}
     done_=true;
     const prevCnt=store[w.id]||0;
+    const prevSrs=srs[w.id]?{...srs[w.id]}:null;
     const ok=!giveUp&&norm(a.value)===norm(w.en);
     mark(w,ok);
     a.disabled=true;a.classList.add(ok?'ok':'ng');
@@ -693,6 +1034,8 @@ function ty(listen){
     if(ov){
       ov.onclick=()=>{
         S.ok++;
+        if(prevSrs)srs[w.id]=prevSrs;else delete srs[w.id];
+        saveSrs();srsMark(w.id,true);statFix();
         S.wrong=S.wrong.filter(id=>id!==w.id);
         if(S.fromWrong||prevCnt<=0)delete store[w.id];
         else store[w.id]=prevCnt;
@@ -714,7 +1057,7 @@ function ty(listen){
 function lc(){
   const w=S.list[S.i];if(!w)return done();
   const opts=shuffle([w,...shuffle(W.filter(x=>x.id!==w.id&&x.ja!==w.ja)).slice(0,3)]);
-  app.innerHTML=head()+`<div class="listen-box">${spkL(w.en,'もう一度聞く')}${spkL(w.en,'ゆっくり聞く',0.6)}</div><div class="opts">${opts.map(o=>`<button data-i="${o.id}">${esc(o.ja)}</button>`).join('')}<button class="unk" id="unk">わからない</button></div><div id="n"></div>`;
+  app.innerHTML=head()+`<div class="listen-box">${spkL(w.en,'もう一度聞く')}${spkL(w.en,'ゆっくり聞く','slow')}</div><div class="opts">${opts.map(o=>`<button data-i="${o.id}">${esc(o.ja)}</button>`).join('')}<button class="unk" id="unk">わからない</button></div><div id="n"></div>`;
   speak(w.en);
   let ans=false;
   const finish=(ok,chosenBtn)=>{
@@ -752,6 +1095,7 @@ function mt(){
 
 function done(){
   document.onkeydown=null;
+  if(S.mode==='pr')return donePr();
   const w=S.wrong.map(i=>byId[i]);
   app.innerHTML=`<h1>おつかれさまでした</h1><div class="score">${S.ok} / ${S.list.length}</div>
   ${w.length?`<h2>間違えた問題(${w.length}語・保存済み)</h2><div class="list">${w.map(x=>`<div><div style="flex:1"><b>${esc(x.en)}</b>${spk(x.en)} <span>${esc(x.ja)}</span>${nt(x)}</div></div>`).join('')}</div><div class="row"><button class="main" id="rt">間違えた問題だけもう一度</button></div>`:'<p style="text-align:center">全問正解です。</p>'}
