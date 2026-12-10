@@ -590,66 +590,52 @@ function fb(){
   document.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();judge(false)}};
 }
 
-/* ===== タイムアタック(60秒・4択) ===== */
-const TA_SEC=60;let taTimer=0;
+/* ===== タイムアタック(制限時間・テスト系モード共通) ===== */
+const TIMED=new Set(['fc','qz','ty','mt','lc','lt','fb']);
+let taTimer=0;
 function stopTA(){clearInterval(taTimer);taTimer=0}
-function ta(){
-  stopTA();
-  S.pool=[...S.list];S.i=0;S.ok=0;S.taN=0;S.taLock=false;
-  S.taEnd=Date.now()+TA_SEC*1000;
-  taQ();
-  taTimer=setInterval(taTick,200);
-}
-function taQ(){
-  if(S.i>=S.list.length){S.list=shuffle(S.list);S.i=0}
-  const w=S.list[S.i];
-  const ej=S.dir==='ej',q=ej?w.en:w.ja,k=ej?'ja':'en';
-  const opts=shuffle([w,...shuffle(W.filter(x=>x.id!==w.id&&x[k]!==w[k])).slice(0,3)]);
-  const left=Math.max(0,S.taEnd-Date.now());
-  app.innerHTML=`<div class="head"><span>タイムアタック　正解 <b>${S.ok}</b></span><button onclick="home()">やめる</button></div><div class="bar"><i id="tab" style="width:${left/(TA_SEC*10)}%"></i></div><div class="ta-time" id="tat">${Math.ceil(left/1000)}</div><div class="q">${esc(q)}</div><div class="opts">${opts.map(o=>`<button data-i="${o.id}">${esc(o[k])}</button>`).join('')}</div>`;
-  if(ej)autoSpeak(w.en);
-  const SS=S;
-  app.querySelectorAll('.opts button').forEach(b=>b.onclick=()=>{
-    if(S.taLock)return;S.taLock=true;
-    const ok=+b.dataset.i===w.id;
-    mark(w,ok);S.taN++;
-    b.classList.add(ok?'ok':'ng');
-    if(!ok)app.querySelectorAll('.opts button').forEach(x=>{if(+x.dataset.i===w.id)x.classList.add('ok')});
-    setTimeout(()=>{if(S!==SS||!taTimer)return;S.taLock=false;S.i++;taQ()},ok?150:700);
-  });
-}
 function taTick(){
-  const left=Math.max(0,S.taEnd-Date.now());
-  const t=document.getElementById('tat'),b=document.getElementById('tab');
+  if(!S.limit||S.over){stopTA();return}
+  const left=Math.max(0,S.tEnd-Date.now());
+  const t=document.getElementById('tm'),b=document.getElementById('tab');
   if(t)t.textContent=Math.ceil(left/1000);
-  if(b)b.style.width=(left/(TA_SEC*10))+'%';
-  if(left<=0)taFinish();
+  if(b)b.style.width=(left/(S.limit*10))+'%';
+  if(left<=0){S.over=true;stopTA();doneTimed(true)}
 }
-function taFinish(){
-  stopTA();
-  const key='vocab-ta-'+BOOK_ID+'-'+S.dir;
+function doneTimed(timeup){
+  stopTA();document.onkeydown=null;
+  const key='vocab-ta-'+BOOK_ID+'-'+S.mode+'-'+S.dir+'-'+S.limit;
   let best=0;try{best=parseInt(localStorage.getItem(key)||'0',10)||0}catch(e){}
   const rec=S.ok>best;
   if(rec){try{localStorage.setItem(key,String(S.ok))}catch(e){}}
   const w=S.wrong.map(i=>byId[i]).filter(Boolean);
-  app.innerHTML=`<h1>タイムアップ！</h1><div class="score">${S.ok} 問正解</div>
-  <p style="text-align:center;color:var(--sub);margin-top:-8px">${S.taN}問中 ${S.ok}問（${S.taN?Math.round(S.ok/S.taN*100):0}%）　${rec?'ベスト更新！':'ベスト: '+best+'問'}</p>
+  const label=S.limit>=60&&S.limit%60===0?(S.limit/60)+'分':S.limit+'秒';
+  app.innerHTML=`<h1>${timeup?'タイムアップ！':'全問終了！'}</h1><div class="score">${S.ok} 問正解</div>
+  <p style="text-align:center;color:var(--sub);margin-top:-8px">${MODES[S.mode]}・${label}　${rec?'ベスト更新！':'ベスト: '+best+'問'}</p>
   ${w.length?`<h2>間違えた問題(${w.length}語・保存済み)</h2><div class="list">${w.map(x=>`<div><div style="flex:1"><b>${esc(x.en)}</b>${spk(x.en)} <span>${esc(x.ja)}</span>${nt(x)}</div></div>`).join('')}</div>`:''}
   <div class="row"><button class="main" id="again">もう一度</button></div>
   <div class="row"><button id="hm">ホームへ</button></div>`;
   document.getElementById('hm').onclick=home;
-  document.getElementById('again').onclick=()=>start('ta',S.pool,S.dir,true,false);
+  document.getElementById('again').onclick=()=>start(S.mode,S.pool,S.dir,true,false);
 }
+// 時間切れのあとに残っている処理が画面を書き換えないようにする
+{const g=f=>function(){if(S.over)return;return f.apply(this,arguments)};fc=g(fc);qz=g(qz);ty=g(ty);mt=g(mt);lc=g(lc);lt=g(lt);fb=g(fb)}
 
 /* ===== 発音練習(録音して聞き比べ・発音チェック) ===== */
 const SpeechRec=window.SpeechRecognition||window.webkitSpeechRecognition;
-const PR={mr:null,stream:null,url:null,audio:null,rec:null,tok:0};
+const PR={mr:null,stream:null,url:null,audio:null,rec:null,tok:0,el:null,unl:false};
+// iPad対策: 自分の声の再生用に1つのaudio要素を使い回し、ボタンを押した瞬間に再生を解禁しておく
+function prEl(){if(!PR.el){PR.el=new Audio();PR.el.preload='auto'}return PR.el}
+function prUnlock(){
+  if(PR.unl)return;
+  try{const a=prEl();a.src='data:audio/wav;base64,UklGRigAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQQAAAAAAAAA';a.play().then(()=>{PR.unl=true}).catch(()=>{})}catch(e){}
+}
 function prStop(){
   PR.tok++;
   try{if(PR.mr&&PR.mr.state==='recording'){PR.mr.onstop=null;PR.mr.stop()}}catch(e){}
   try{if(PR.stream)PR.stream.getTracks().forEach(t=>t.stop())}catch(e){}
   try{if(PR.rec){PR.rec.onend=null;PR.rec.abort()}}catch(e){}
-  try{if(PR.audio)PR.audio.pause()}catch(e){}
+  try{if(PR.el)PR.el.pause()}catch(e){}
   if(PR.url){try{URL.revokeObjectURL(PR.url)}catch(e){}}
   PR.mr=PR.stream=PR.url=PR.audio=PR.rec=null;
 }
@@ -672,10 +658,11 @@ function pr(){
   <div class="row"><button id="prv"${S.i?'':' disabled'}>前へ</button><button class="main" id="nx">次へ</button></div>`;
   if(TTS.ok)speak(w.en);
   const m=document.getElementById('m');
-  const playMine=()=>{if(!PR.url)return;try{if(PR.audio)PR.audio.pause()}catch(e){}PR.audio=new Audio(PR.url);PR.audio.play().catch(()=>{})};
+  const playMine=()=>{if(!PR.url)return;const a=prEl();try{a.pause()}catch(e){}a.src=PR.url;a.currentTime=0;a.play().catch(()=>{m.innerHTML='<div class="msg bad">自分の声を再生できませんでした。「自分の声」ボタンを押してみてください。</div>'})};
 
   const recBtn=document.getElementById('rec');
   if(recBtn)recBtn.onclick=async()=>{
+    prUnlock();
     if(PR.mr&&PR.mr.state==='recording'){PR.mr.stop();return}
     let stream;
     try{stream=await navigator.mediaDevices.getUserMedia({audio:true})}
@@ -699,11 +686,14 @@ function pr(){
     recBtn.classList.add('on');recBtn.firstElementChild.textContent='■ 停止';
     setTimeout(()=>{if(mr.state==='recording')mr.stop()},6000);
   };
-  const myp=document.getElementById('myp');if(myp)myp.onclick=playMine;
+  const myp=document.getElementById('myp');if(myp)myp.onclick=()=>{prUnlock();playMine()};
   const cmp=document.getElementById('cmp');
   if(cmp)cmp.onclick=()=>{
-    const my=++PR.tok;
-    speak(w.en,0,false,()=>{if(my===PR.tok)setTimeout(()=>{if(my===PR.tok)playMine()},350)});
+    prUnlock();
+    const my=++PR.tok;let fired=false;
+    const next=()=>{if(fired||my!==PR.tok)return;fired=true;setTimeout(()=>{if(my===PR.tok)playMine()},350)};
+    speak(w.en,0,false,next);
+    setTimeout(next,3000+speakText(w.en).length*150);
   };
 
   const chk=document.getElementById('chk');
@@ -764,7 +754,7 @@ const makeMask=(en,rev)=>{
     return shown<=rev?ch:'_';
   }).join(' ');
 };
-const TEST_MODES={fc:'フラッシュカード',qz:'4択クイズ',ty:'日→英 入力',mt:'マッチング',lc:'リスニング 4択',lt:'リスニング 書き取り',fb:'穴埋めスペル',pr:'発音練習',ta:'タイムアタック'};
+const TEST_MODES={fc:'フラッシュカード',qz:'4択クイズ',ty:'日→英 入力',mt:'マッチング',lc:'リスニング 4択',lt:'リスニング 書き取り',fb:'穴埋めスペル',pr:'発音練習'};
 const MODES={...TEST_MODES,ls:'単語一覧・流し見'};
 
 function home(){
@@ -810,6 +800,8 @@ function home(){
   </select>
   <label for="dir">出題の向き(フラッシュカード・クイズ)</label>
   <select id="dir"><option value="ej">英語 → 日本語</option><option value="je">日本語 → 英語</option></select>
+  <label for="tl">タイムアタック（制限時間。発音練習・一覧以外のモード共通）</label>
+  <select id="tl"><option value="0">なし</option><option value="30">30秒</option><option value="60">1分</option><option value="120">2分</option><option value="300">5分</option></select>
   <div class="grid">${Object.entries(TEST_MODES).map(([k,v])=>`<button class="main" data-m="${k}">${v}</button>`).join('')}</div>
   <button class="sub-main" data-m="ls">単語一覧・流し見</button>
   <button class="sub-main" id="stbtn">学習記録</button>
@@ -822,12 +814,13 @@ function home(){
   if(last.rng&&[...r.options].some(o=>o.value===last.rng))r.value=last.rng;
   pSel.value=last.pos||'all';
   d.value=last.dir;
+  document.getElementById('tl').value=String(last.tl||0);
   const syncBox=()=>{cb.hidden=r.value!=='custom'};
   r.onchange=syncBox;syncBox();
   app.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{
     let from=Math.max(1,parseInt(rf.value,10)||1),to=Math.min(maxId,parseInt(rt.value,10)||100);
     if(from>to)[from,to]=[to,from];
-    last={rng:r.value,pos:pSel.value,dir:d.value,from,to};
+    last={rng:r.value,pos:pSel.value,dir:d.value,from,to,tl:parseInt(document.getElementById('tl').value,10)||0};
     let pool;
     if(r.value==='all')pool=W;
     else if(r.value==='wrong')pool=Object.keys(store).map(Number).filter(i=>byId[i]).map(i=>byId[i]);
@@ -840,19 +833,25 @@ function home(){
     start(b.dataset.m,pool,d.value,!isList,r.value==='wrong',pSel.value)});
   document.getElementById('rv').onclick=review;
   document.getElementById('stbtn').onclick=statsView;
-  const dg=document.getElementById('dueGo');if(dg)dg.onclick=()=>start('qz',dueList,d.value,true,false);
+  const dg=document.getElementById('dueGo');if(dg)dg.onclick=()=>{last.tl=parseInt(document.getElementById('tl').value,10)||0;start('qz',dueList,d.value,true,false)};
   initTtsSettings();
 }
 
 function start(mode,pool,dir,shuf,fromWrong,initPos='all'){
-  if((mode==='qz'||mode==='lc'||mode==='ta')&&W.length<4){alert('4択には4語以上のデータが必要です');return}
+  if((mode==='qz'||mode==='lc')&&W.length<4){alert('4択には4語以上のデータが必要です');return}
   if((mode==='lc'||mode==='lt')&&!TTS.ok){alert('この端末・ブラウザは音声読み上げに対応していません');return}
   const ordered=shuf?shuffle(pool):[...pool].sort((a,b)=>a.id-b.id);
-  S={mode,list:ordered,i:0,ok:0,wrong:[],dir,fromWrong,shuf,initPos};
+  S={mode,list:ordered,i:0,ok:0,wrong:[],dir,fromWrong,shuf,initPos,pool:[...pool]};
+  stopTA();
+  const limit=TIMED.has(mode)?(last.tl||0):0;
+  if(limit){S.limit=limit;S.tStart=Date.now();S.tEnd=S.tStart+limit*1000;taTimer=setInterval(taTick,200)}
   run();
 }
-const run=()=>({fc,qz,ty,mt,ls,lc,lt,fb,pr,ta})[S.mode]();
-function head(){return`<div class="head"><span>${MODES[S.mode]} ${Math.min(S.i+1,S.list.length)} / ${S.list.length}</span><button onclick="home()">終了</button></div><div class="bar"><i style="width:${S.i/S.list.length*100}%"></i></div>`}
+const run=()=>({fc,qz,ty,mt,ls,lc,lt,fb,pr})[S.mode]();
+function head(){
+  if(S.limit){const left=Math.max(0,S.tEnd-Date.now());return`<div class="head"><span>${MODES[S.mode]}　残り<b id="tm">${Math.ceil(left/1000)}</b>秒　正解<b>${S.ok}</b></span><button onclick="home()">終了</button></div><div class="bar"><i id="tab" style="width:${left/(S.limit*10)}%"></i></div>`}
+  return`<div class="head"><span>${MODES[S.mode]} ${Math.min(S.i+1,S.list.length)} / ${S.list.length}</span><button onclick="home()">終了</button></div><div class="bar"><i style="width:${S.i/S.list.length*100}%"></i></div>`;
+}
 function mark(w,ok){
   srsMark(w.id,ok);statAdd(ok);
   if(ok){S.ok++;if(S.fromWrong){delete store[w.id];save()}}
@@ -1096,6 +1095,7 @@ function mt(){
 function done(){
   document.onkeydown=null;
   if(S.mode==='pr')return donePr();
+  stopTA();if(S.limit)return doneTimed(false);
   const w=S.wrong.map(i=>byId[i]);
   app.innerHTML=`<h1>おつかれさまでした</h1><div class="score">${S.ok} / ${S.list.length}</div>
   ${w.length?`<h2>間違えた問題(${w.length}語・保存済み)</h2><div class="list">${w.map(x=>`<div><div style="flex:1"><b>${esc(x.en)}</b>${spk(x.en)} <span>${esc(x.ja)}</span>${nt(x)}</div></div>`).join('')}</div><div class="row"><button class="main" id="rt">間違えた問題だけもう一度</button></div>`:'<p style="text-align:center">全問正解です。</p>'}
