@@ -125,6 +125,86 @@ button.spkL.rec.on{background:var(--badbg)}
 .dist div{display:grid;grid-template-columns:130px 1fr 44px;gap:10px;align-items:center;font-size:15px}
 .dist i{display:block;height:10px;background:var(--acc);border-radius:5px;min-width:2px}
 .dist em{font-style:normal;text-align:right;color:var(--sub)}
+
+#toast{position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + 76px);transform:translateX(-50%);display:flex;flex-direction:column;gap:8px;z-index:50;pointer-events:none;align-items:center;width:max-content;max-width:92vw}
+.tst{background:var(--acc);color:var(--bg);padding:10px 22px;border-radius:99px;font-weight:700;font-size:19px;box-shadow:0 4px 14px rgba(0,0,0,.25);animation:tpop .25s ease}
+.tst.lv{background:#c9a227;color:#222}
+.tst.ach{background:#7a5fa8;color:#fff}
+.tst.cb{background:#d9822b;color:#fff}
+.tst.dm{background:var(--bad);color:#fff}
+.tst.out{opacity:0;transition:opacity .4s}
+@keyframes tpop{from{transform:scale(.6);opacity:0}to{transform:scale(1);opacity:1}}
+.lvbox{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 16px;margin-bottom:8px;font-size:17px}
+.lvbar{height:10px;border-radius:5px;background:var(--line);overflow:hidden;margin:6px 0 2px}
+.lvbar i{display:block;height:100%;background:var(--acc)}
+.lvsub{font-size:13px;color:var(--sub)}
+.achs{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.ach{background:var(--panel);border:1px dashed var(--line);border-radius:10px;padding:8px 12px;opacity:.55}
+.ach.on{opacity:1;border:1px solid var(--acc);background:var(--accbg)}
+.ach b{display:block;font-size:16px}
+.ach span{font-size:13px;color:var(--sub)}
+.hm-word{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:18px 0;min-height:54px}
+.hm-word .ch{display:inline-block;min-width:26px;text-align:center;font-size:34px;font-weight:600;border-bottom:3px solid var(--ink)}
+.hm-word .ch.u{color:transparent}
+.hm-word .ch.nb{border-bottom:0}
+.hm-word .ch.lost{color:var(--bad)}
+.hm-word .sp{display:inline-block;width:18px}
+.hm-life{text-align:center;font-size:26px;color:var(--bad);letter-spacing:4px;margin-bottom:10px}
+.hm-keys{display:grid;grid-template-columns:repeat(7,1fr);gap:8px;margin:12px 0}
+.hm-keys button{min-height:54px;padding:0;font-size:22px;font-weight:600;width:auto}
+.hm-keys button.ok{background:var(--accbg);border-color:var(--acc);color:var(--acc)}
+.hm-keys button.ng{background:var(--badbg);border-color:var(--bad);color:var(--bad)}
+.bt-mon{text-align:center;margin:6px 0 10px}
+.bt-em{font-size:84px;line-height:1.2}
+.bt-em.hit{animation:bshake .4s}
+.bt-em.atk{animation:bgrow .4s}
+@keyframes bshake{0%,100%{transform:translateX(0)}25%{transform:translateX(-14px)}75%{transform:translateX(14px)}}
+@keyframes bgrow{50%{transform:scale(1.25)}}
+.bt-bar{height:14px;background:var(--line);border-radius:7px;overflow:hidden;margin:6px 0}
+.bt-bar i{display:block;height:100%;background:var(--bad);transition:width .3s}
+.bt-info{font-size:16px;color:var(--sub)}
+.due-box.col{flex-direction:column;align-items:stretch}
+.due-box.col .row button{flex:1;width:auto;min-height:48px;padding:6px 8px;font-size:16px}
+.ex-wrap{position:relative;left:50%;transform:translateX(-50%);width:min(1100px,calc(100vw - 32px))}
+#excl.warn{color:var(--bad)}
+.ex-tabs{display:flex;gap:8px;margin:8px 0}
+.ex-tabs button{flex:1;min-height:48px;font-size:17px}
+.ex-tabs button.cur{background:var(--acc);color:var(--bg)}
+.ex-wrap.show-paper .sheet{display:none}
+.ex-wrap.show-sheet .paper{display:none}
+.qi{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-bottom:12px}
+.qh{display:flex;gap:10px;align-items:flex-start;margin-bottom:6px}
+.qi .no{flex-shrink:0;display:inline-flex;width:34px;height:34px;border-radius:50%;background:var(--accbg);color:var(--acc);align-items:center;justify-content:center;font-weight:700}
+.qi .qt{font-size:26px;font-weight:600}
+.qi button.op{display:flex;gap:10px;align-items:center;justify-content:flex-start;text-align:left;min-height:52px;margin-top:8px;font-size:19px;font-weight:400}
+.qi button.op .cn{color:var(--acc);font-weight:700}
+.qi button.op.on{background:var(--accbg);border-color:var(--acc)}
+.sheet{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+.sheet-body{columns:2 230px;column-gap:18px}
+.sr{display:flex;align-items:center;gap:8px;padding:5px 0;border-bottom:1px dashed var(--line);break-inside:avoid}
+.sr .sn{width:34px;min-height:0;height:34px;padding:0;border:0;background:transparent;color:var(--sub);font-size:15px;font-weight:600;flex-shrink:0;display:inline-flex;align-items:center;justify-content:center}
+.sr.done .sn{color:var(--acc)}
+.sr .rm{width:28px;text-align:center;font-weight:700;font-size:20px}
+.sr .rm.ok{color:var(--acc)}.sr .rm.ng{color:var(--bad)}
+.bub{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;min-height:0;padding:0;border-radius:50%;border:2px solid var(--acc);background:transparent;color:var(--acc);font-size:16px;flex-shrink:0}
+.bub.on{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+.bub.on.ok{background:var(--acc);border-color:var(--acc)}
+.bub.on.ng{background:var(--bad);border-color:var(--bad)}
+.bub.ans{box-shadow:0 0 0 3px var(--accbg),0 0 0 5px var(--acc)}
+.rr{display:flex;align-items:flex-start;gap:10px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 16px;margin-bottom:8px}
+.rr.wr{border-color:var(--bad)}
+.rr span{color:var(--sub);font-size:16px}
+.rr span.bad{color:var(--bad)}
+.rr .okm{color:var(--acc);font-size:28px}
+.rr .ngm{color:var(--bad);font-size:28px}
+#rrs.only-wr .rr:not(.wr){display:none}
+@media (min-width:900px) and (orientation:landscape){
+  .ex-panes{display:grid;grid-template-columns:1fr 380px;gap:16px;align-items:start}
+  .ex-wrap .paper,.ex-wrap .sheet{display:block!important}
+  .ex-tabs{display:none}
+  .sheet{position:sticky;top:8px;max-height:calc(100vh - 150px);overflow:auto}
+  .sheet-body{columns:1}
+}
 </style></head><body><main id="app"></main>
 <script src="data.js"></script>
 <script src="data2.js"></script>
@@ -488,6 +568,7 @@ const SRS_LABELS=['要復習（間違い直後）','1日後に復習','3日後�
 function loadProgress(id){
   try{srs=JSON.parse(localStorage.getItem('vocab-srs-'+id)||'{}')||{}}catch(e){srs={}}
   try{stats=JSON.parse(localStorage.getItem('vocab-stats-'+id)||'{}')||{}}catch(e){stats={}}
+  try{game=Object.assign({xp:0,ach:{},bt:0,hm:0,bestCombo:0},JSON.parse(localStorage.getItem('vocab-game-'+id)||'{}'))}catch(e){game={xp:0,ach:{},bt:0,hm:0,bestCombo:0}}
 }
 const saveSrs=()=>{try{localStorage.setItem('vocab-srs-'+BOOK_ID,JSON.stringify(srs))}catch(e){}};
 const saveStats=()=>{try{localStorage.setItem('vocab-stats-'+BOOK_ID,JSON.stringify(stats))}catch(e){}};
@@ -537,6 +618,7 @@ function statsView(){
     ${cnt.map((c,i)=>`<div><span>${SRS_LABELS[i]}</span><i style="width:${c/Math.max(1,W.length)*100}%"></i><em>${c}</em></div>`).join('')}
   </div>
   <p style="color:var(--sub);font-size:16px">今日の復習の期限が来ている単語: <b style="color:var(--acc)">${dueN}語</b></p>
+  ${achHtml()}${examHistHtml()}
   <h2>苦手ランキング（間違いの多い順）</h2>
   ${rank.length?`<div class="list">${rank.map(([i,c],k)=>`<div><div style="flex:1"><span class="num">${k+1}</span><b>${esc(byId[i].en)}</b>${spk(byId[i].en)}<br><span>${esc(byId[i].ja)}　間違い${c}回</span></div></div>`).join('')}</div>`:'<p style="color:var(--sub)">まだありません。</p>'}
   <div class="row"><button id="sreset">この単語帳の学習記録をリセット</button></div>`;
@@ -591,7 +673,7 @@ function fb(){
 }
 
 /* ===== タイムアタック(制限時間・テスト系モード共通) ===== */
-const TIMED=new Set(['fc','qz','ty','mt','lc','lt','fb']);
+const TIMED=new Set(['fc','qz','ty','mt','lc','lt','fb','hg','bt']);
 let taTimer=0;
 function stopTA(){clearInterval(taTimer);taTimer=0}
 function taTick(){
@@ -619,7 +701,7 @@ function doneTimed(timeup){
   document.getElementById('again').onclick=()=>start(S.mode,S.pool,S.dir,true,false);
 }
 // 時間切れのあとに残っている処理が画面を書き換えないようにする
-{const g=f=>function(){if(S.over)return;return f.apply(this,arguments)};fc=g(fc);qz=g(qz);ty=g(ty);mt=g(mt);lc=g(lc);lt=g(lt);fb=g(fb)}
+{const g=f=>function(){if(S.over)return;return f.apply(this,arguments)};fc=g(fc);qz=g(qz);ty=g(ty);mt=g(mt);lc=g(lc);lt=g(lt);fb=g(fb);hg=g(hg);bt=g(bt)}
 
 /* ===== 発音練習(録音して聞き比べ・発音チェック) ===== */
 const SpeechRec=window.SpeechRecognition||window.webkitSpeechRecognition;
@@ -735,6 +817,383 @@ function donePr(){
   const rt=document.getElementById('rt');if(rt)rt.onclick=()=>start('pr',ng,S.dir,true,false);
 }
 
+/* ===== ゲーム要素: XP・レベル・コンボ・実績 ===== */
+let game={xp:0,ach:{},bt:0,hm:0,bestCombo:0};
+let COMBO=0;
+const saveGame=()=>{try{localStorage.setItem('vocab-game-'+BOOK_ID,JSON.stringify(game))}catch(e){}};
+function toast(msg,cls){
+  let t=document.getElementById('toast');
+  if(!t){t=document.createElement('div');t.id='toast';document.body.appendChild(t)}
+  const d=document.createElement('div');d.className='tst '+(cls||'');d.textContent=msg;t.appendChild(d);
+  setTimeout(()=>d.classList.add('out'),1800);setTimeout(()=>d.remove(),2300);
+}
+const lvOf=xp=>Math.floor(Math.sqrt(xp/40))+1;
+const TITLES=['はじめの一歩','見習い','単語集め','ことばの旅人','語彙の冒険者','単語ハンター','単語の達人','言葉の魔術師','語彙の賢者','単語王'];
+const titleOf=l=>TITLES[Math.min(TITLES.length-1,Math.floor((l-1)/3))];
+function xpAdd(n){
+  const b=lvOf(game.xp);game.xp+=n;const a=lvOf(game.xp);
+  if(a>b)toast('LEVEL UP!  Lv.'+a+'　'+titleOf(a),'lv');
+  saveGame();
+}
+function lvHtml(){
+  const l=lvOf(game.xp),lo=(l-1)*(l-1)*40,hi=l*l*40,p=Math.round((game.xp-lo)/(hi-lo)*100);
+  return`<div class="lvbox"><div><b>Lv.${l}</b>　${esc(titleOf(l))}</div><div class="lvbar"><i style="width:${p}%"></i></div><div class="lvsub">次のレベルまで ${hi-game.xp} XP</div></div>`;
+}
+function onAnswer(ok){
+  if(ok){
+    COMBO++;if(COMBO>game.bestCombo)game.bestCombo=COMBO;
+    xpAdd(10+Math.min(COMBO-1,10));
+    if([3,5,10,15,20,30,50].includes(COMBO))toast(COMBO+' COMBO!','cb');
+  }else{COMBO=0;xpAdd(2)}
+  achCheck();
+}
+const ACH=[
+ ['first','はじめの一歩','初めて正解する',c=>c.correct>=1],
+ ['c100','100問正解','累計100問正解',c=>c.correct>=100],
+ ['c500','500問正解','累計500問正解',c=>c.correct>=500],
+ ['c1000','1000問正解','累計1000問正解',c=>c.correct>=1000],
+ ['d3','3日連続','3日連続で学習',c=>c.streak>=3],
+ ['d7','1週間連続','7日連続で学習',c=>c.streak>=7],
+ ['d30','30日連続','30日連続で学習',c=>c.streak>=30],
+ ['cb10','10コンボ','10問連続で正解',c=>game.bestCombo>=10],
+ ['cb30','30コンボ','30問連続で正解',c=>game.bestCombo>=30],
+ ['m10','定着10語','最終段階まで覚えた単語が10語',c=>c.mastered>=10],
+ ['m100','定着100語','最終段階まで覚えた単語が100語',c=>c.mastered>=100],
+ ['lv5','Lv.5','レベル5に到達',c=>lvOf(game.xp)>=5],
+ ['lv10','Lv.10','レベル10に到達',c=>lvOf(game.xp)>=10],
+ ['bt1','初バトル勝利','モンスターを1体倒す',c=>(game.bt||0)>=1],
+ ['bt20','モンスターハンター','モンスターを20体倒す',c=>(game.bt||0)>=20],
+ ['hm5','ハングマン5回','ハングマンを5回クリア',c=>(game.hm||0)>=5],
+ ['ex1','模擬テスト初挑戦','模擬テストを提出する',c=>(game.ex||0)>=1],
+ ['expass','模擬テスト合格','模擬テストで合格する',c=>(game.exPass||0)>=1],
+ ['exfull','満点！','模擬テストで満点を取る',c=>(game.exFull||0)>=1]
+];
+function achCtx(){
+  let correct=0;for(const k in stats)correct+=stats[k].c||0;
+  let streak=0;const d=new Date();
+  if(!(stats[dkey(d)]&&stats[dkey(d)].a))d.setDate(d.getDate()-1);
+  while(stats[dkey(d)]&&stats[dkey(d)].a){streak++;d.setDate(d.getDate()-1)}
+  let mastered=0;for(const id in srs)if(srs[id].b>=5&&byId[id])mastered++;
+  return{correct,streak,mastered};
+}
+function achCheck(){
+  const c=achCtx();let ch=false;
+  for(const [id,name,desc,f] of ACH){
+    if(!game.ach[id]&&f(c)){game.ach[id]=Date.now();ch=true;toast('実績解除: '+name,'ach')}
+  }
+  if(ch)saveGame();
+}
+function achHtml(){
+  const n=Object.keys(game.ach).length;
+  return`<h2>実績（${n} / ${ACH.length}）</h2><div class="achs">${ACH.map(([id,name,desc])=>game.ach[id]?`<div class="ach on"><b>${esc(name)}</b><span>${esc(desc)}</span></div>`:`<div class="ach"><b>？？？</b><span>${esc(desc)}</span></div>`).join('')}</div>`;
+}
+
+/* ===== ハングマン(文字当て) ===== */
+function hg(){
+  const w=S.list[S.i];if(!w)return done();
+  const chars=[...w.en];
+  const isL=c=>/[a-zA-Z]/.test(c);
+  const target=[...new Set(chars.filter(isL).map(c=>c.toLowerCase()))];
+  const used=new Set();let miss=0,fin=false;const MAX=6;
+  app.innerHTML=head()+`<div class="q">${esc(w.ja)}</div>${TTS.ok?`<div class="row">${spkL(w.en,'聞く')}${spkL(w.en,'ゆっくり','slow')}</div>`:''}<div class="hm-word" id="hmw"></div><div class="hm-life" id="hml"></div><div class="hm-keys">${'abcdefghijklmnopqrstuvwxyz'.split('').map(k=>`<button type="button" data-k="${k}">${k.toUpperCase()}</button>`).join('')}</div><div class="row"><button id="hmh">ヒント（ミス1回ぶん）</button></div><div id="m"></div>`;
+  const wEl=document.getElementById('hmw'),lEl=document.getElementById('hml'),hint=document.getElementById('hmh');
+  const keys=[...app.querySelectorAll('.hm-keys button')];
+  const draw=lost=>{
+    wEl.innerHTML=chars.map(c=>!isL(c)?(c===' '?'<span class="sp"></span>':`<span class="ch nb">${esc(c)}</span>`):(used.has(c.toLowerCase())?`<span class="ch">${esc(c)}</span>`:lost?`<span class="ch lost">${esc(c)}</span>`:'<span class="ch u">_</span>')).join('');
+    lEl.textContent='♥'.repeat(MAX-miss)+'♡'.repeat(miss);
+  };
+  const finish=ok=>{
+    if(fin)return;fin=true;
+    keys.forEach(b=>{b.disabled=true});hint.hidden=true;
+    draw(!ok);mark(w,ok);
+    if(ok){game.hm=(game.hm||0)+1;saveGame();achCheck()}
+    document.getElementById('m').innerHTML=`<div class="msg ${ok?'':'bad'}">${ok?'クリア！':'ゲームオーバー'}　<b>${esc(w.en)}</b>${spk(w.en)}</div>${ansNt(w)}<div class="row"><button class="main" id="nx">次へ</button></div>`;
+    document.getElementById('nx').onclick=()=>{S.i++;hg()};
+    if(TTS.ok)speak(w.en);
+  };
+  const check=()=>{if(target.every(c=>used.has(c)))finish(true);else if(miss>=MAX)finish(false)};
+  keys.forEach(b=>b.onclick=()=>{
+    if(fin)return;const k=b.dataset.k;if(used.has(k))return;
+    used.add(k);b.disabled=true;
+    if(target.includes(k))b.classList.add('ok');else{b.classList.add('ng');miss++}
+    draw(false);check();
+  });
+  hint.onclick=()=>{
+    if(fin)return;
+    const rest=target.filter(c=>!used.has(c));if(!rest.length)return;
+    const c=rest[Math.floor(Math.random()*rest.length)];
+    used.add(c);miss++;
+    keys.forEach(b=>{if(b.dataset.k===c){b.disabled=true;b.classList.add('ok')}});
+    draw(false);check();
+  };
+  draw(false);
+}
+
+/* ===== モンスターバトル ===== */
+const MONS=['👾','👻','🐲','🦖','🧟','👹','🦑','🐉','🤖','🦄'];
+function bt(){
+  if(S.stage===undefined){S.stage=1;S.mmax=5;S.mhp=5;S.hearts=3;S.kills=0}
+  const w=S.list[S.i];
+  if(!w)return btEnd(true);
+  const ej=S.dir==='ej',q=ej?w.en:w.ja,k=ej?'ja':'en';
+  const opts=shuffle([w,...shuffle(W.filter(x=>x.id!==w.id&&x[k]!==w[k])).slice(0,3)]);
+  const hearts=n=>'♥'.repeat(Math.max(0,n))+'♡'.repeat(Math.max(0,3-n));
+  app.innerHTML=head()+`<div class="bt-mon"><div class="bt-em" id="btem">${MONS[(S.stage-1)%MONS.length]}</div><div class="bt-bar"><i id="btb" style="width:${S.mhp/S.mmax*100}%"></i></div><div class="bt-info">Stage ${S.stage}　モンスターHP <b id="bthp">${S.mhp}</b> / ${S.mmax}　　あなた <span class="hm-life" style="font-size:20px;letter-spacing:2px">${hearts(S.hearts)}</span></div></div><div class="q">${esc(q)}${ej?spk(w.en):''}</div><div class="opts">${opts.map(o=>`<button data-i="${o.id}">${esc(o[k])}</button>`).join('')}</div>`;
+  if(ej)autoSpeak(w.en);
+  let ans=false;const SS=S;
+  app.querySelectorAll('.opts button').forEach(b=>b.onclick=()=>{
+    if(ans)return;ans=true;
+    const ok=+b.dataset.i===w.id;
+    mark(w,ok);
+    b.classList.add(ok?'ok':'ng');
+    if(!ok)app.querySelectorAll('.opts button').forEach(x=>{if(+x.dataset.i===w.id)x.classList.add('ok')});
+    const em=document.getElementById('btem');
+    if(ok){
+      const dmg=1+Math.min(2,Math.floor(COMBO/4));
+      S.mhp=Math.max(0,S.mhp-dmg);
+      document.getElementById('btb').style.width=(S.mhp/S.mmax*100)+'%';
+      document.getElementById('bthp').textContent=S.mhp;
+      if(em)em.classList.add('hit');
+      toast('−'+dmg+' ダメージ','dm');
+    }else{S.hearts--;if(em)em.classList.add('atk')}
+    setTimeout(()=>{
+      if(S!==SS||S.over)return;
+      if(S.hearts<=0)return btEnd(false);
+      if(S.mhp<=0){
+        S.kills++;game.bt=(game.bt||0)+1;xpAdd(30);saveGame();achCheck();
+        toast('モンスターを倒した！','cb');
+        S.stage++;S.mmax+=2;S.mhp=S.mmax;S.hearts=Math.min(3,S.hearts+1);
+      }
+      S.i++;bt();
+    },ok?650:1100);
+  });
+}
+function btEnd(win){
+  document.onkeydown=null;stopTA();
+  const w=S.wrong.map(i=>byId[i]).filter(Boolean);
+  app.innerHTML=`<h1>${win?'全問クリア！':'ゲームオーバー'}</h1><div class="score">${S.kills} 体撃破</div>
+  <p style="text-align:center;color:var(--sub);margin-top:-8px">到達 Stage ${S.stage}　正解 ${S.ok}問</p>
+  ${w.length?`<h2>間違えた問題(${w.length}語・保存済み)</h2><div class="list">${w.map(x=>`<div><div style="flex:1"><b>${esc(x.en)}</b>${spk(x.en)} <span>${esc(x.ja)}</span>${nt(x)}</div></div>`).join('')}</div>`:''}
+  <div class="row"><button class="main" id="again">もう一度</button></div>
+  <div class="row"><button id="hmb">ホームへ</button></div>`;
+  document.getElementById('hmb').onclick=home;
+  document.getElementById('again').onclick=()=>start('bt',S.pool,S.dir,true,false);
+}
+
+/* ===== 模擬テスト(マークシート) ===== */
+const CN=['①','②','③','④'];
+let EX=null,exTimer=0,EXP=[];
+const fmtT=t=>{t=Math.max(0,Math.floor(t));return String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0')};
+const lsGet=(k,d)=>{try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}};
+const lsSet=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+const exKey=()=>'vocab-exam-'+BOOK_ID,exSeenKey=()=>'vocab-exseen-'+BOOK_ID,exHistKey=()=>'vocab-exhist-'+BOOK_ID,exLastKey=()=>'vocab-exlast-'+BOOK_ID;
+function exSavedInfo(){
+  const e=lsGet(exKey(),null);
+  if(!e||!Array.isArray(e.qs)||!e.qs.length||!e.qs.every(q=>byId[q.w]&&q.o.every(i=>byId[i])))return null;
+  return e;
+}
+function exLoad(){const e=exSavedInfo();if(!e)return false;EX={...e,t0:null,running:false};return true}
+const exUsed=()=>EX.used+(EX.t0?(Date.now()-EX.t0)/1000:0);
+function exSave(){if(!EX)return;lsSet(exKey(),{id:EX.id,cfg:EX.cfg,qs:EX.qs,a:EX.a,used:exUsed(),tab:EX.tab})}
+function exStop(){clearInterval(exTimer);exTimer=0}
+function exPause(){if(!EX)return;exSave();EX.used=exUsed();EX.t0=null;exStop();EX.running=false}
+document.addEventListener('visibilitychange',()=>{
+  if(!EX||!EX.running)return;
+  if(document.hidden){EX.used=exUsed();EX.t0=null;exSave()}else{EX.t0=Date.now()}
+});
+window.addEventListener('pagehide',()=>{if(EX&&EX.running)exSave()});
+
+function exBuild(cfg,pool){
+  const seen=lsGet(exSeenKey(),{});
+  const cand=shuffle([...pool]);
+  // 出題済みの少ない順(同数ならランダム)。全部出し切るまで同じ問題は出ない
+  if(cfg.avoid)cand.sort((a,b)=>((seen[a.id]||{}).c||0)-((seen[b.id]||{}).c||0)||((seen[a.id]||{}).l||0)-((seen[b.id]||{}).l||0));
+  const ordered=shuffle(cand.slice(0,Math.min(cfg.n,cand.length)));
+  const lnN=(cfg.listen&&TTS.ok)?Math.round(ordered.length*0.3):0;
+  const lset=new Set(shuffle(ordered.map((_,i)=>i)).slice(0,lnN));
+  return ordered.map((w,i)=>{
+    const k=lset.has(i)?'ls':(cfg.dir==='mix'?(Math.random()<0.5?'ej':'je'):cfg.dir);
+    const key=k==='je'?'en':'ja';
+    const ds=[],u=new Set([w[key]]);
+    for(const x of shuffle(W.filter(x=>x.id!==w.id))){if(u.has(x[key]))continue;u.add(x[key]);ds.push(x);if(ds.length===3)break}
+    return{w:w.id,k,o:shuffle([w,...ds]).map(x=>x.id)};
+  });
+}
+function examHistHtml(){
+  const hist=lsGet(exHistKey(),[]);if(!hist.length)return'';
+  return`<h2>模擬テストの成績</h2><div class="list">${hist.slice(0,8).map(h=>{const d=new Date(h.t);return`<div><div style="flex:1"><b>${h.c} / ${h.n}</b>（${h.pct}%）${h.pass?'　合格':''}<br><span>${d.getMonth()+1}/${d.getDate()}　${fmtT(h.used)}</span></div></div>`}).join('')}</div>`;
+}
+function exResumeHtml(){
+  const e=exSavedInfo();if(!e)return'';
+  return`<div class="due-box"><span>途中の模擬テスト: ${e.a.filter(x=>x!==null).length}/${e.qs.length}問回答</span><button class="main" id="exResume">続きから</button></div>`;
+}
+function examSetup(pool){
+  exStop();
+  EXP=pool||(EXP.length?EXP:W);
+  const saved=exSavedInfo(),lastR=lsGet(exLastKey(),null);
+  const cfg=Object.assign({n:20,tl:0,pass:80,dir:'ej',listen:false,avoid:true},lsGet('vocab-excfg-'+BOOK_ID,{}));
+  const sel=(id,arr,cur)=>`<select id="${id}">${arr.map(([v,t])=>`<option value="${v}"${String(cur)===String(v)?' selected':''}>${t}</option>`).join('')}</select>`;
+  app.innerHTML=`<div class="head"><span>模擬テスト（マークシート）</span><button onclick="home()">戻る</button></div>
+  ${saved?`<div class="due-box col"><div>途中のテストがあります：${saved.qs.length}問中 ${saved.a.filter(x=>x!==null).length}問回答・経過 ${fmtT(saved.used)}</div><div class="row"><button class="main" id="exres">続きから</button><button id="exrst">最初からやり直す</button><button id="exdel">破棄</button></div></div>`:''}
+  <h2>新しいテスト</h2>
+  <p style="color:var(--sub);font-size:15px;margin:0">出題範囲: ホームで選んだ範囲（${EXP.length}語）</p>
+  <label for="exn">問題数</label>${sel('exn',[[10,'10問'],[20,'20問'],[50,'50問'],[100,'100問'],[0,'範囲の全部（'+EXP.length+'問）']],cfg.n)}
+  <label for="exd">出題の向き</label>${sel('exd',[['ej','英語 → 日本語'],['je','日本語 → 英語'],['mix','まぜる']],cfg.dir)}
+  <label for="ext">制限時間</label>${sel('ext',[[0,'なし'],[10,'10分'],[20,'20分'],[30,'30分'],[60,'60分']],cfg.tl)}
+  <label for="exp">合格ライン</label>${sel('exp',[[60,'60%'],[70,'70%'],[80,'80%'],[90,'90%']],cfg.pass)}
+  <label class="chk"><input type="checkbox" id="exl"${cfg.listen&&TTS.ok?' checked':''}${TTS.ok?'':' disabled'}>リスニング問題を3割まぜる</label>
+  <label class="chk"><input type="checkbox" id="exa"${cfg.avoid?' checked':''}>過去に出した問題を避ける（全部出し切るまで重複しない）</label>
+  <button class="main" id="exgo" style="margin-top:14px">テスト開始</button>
+  <div class="row"><button id="exreset">出題履歴をリセット</button>${lastR?'<button id="exlast">前回の結果を見る</button>':''}</div>
+  ${examHistHtml()}`;
+  const g=id=>document.getElementById(id);
+  if(saved){
+    g('exres').onclick=()=>{if(exLoad())examRun()};
+    g('exrst').onclick=()=>{
+      if(!confirm('最初からやり直しますか？（同じ問題で、回答と時間をリセットします）'))return;
+      if(exLoad()){EX.a=EX.qs.map(()=>null);EX.used=0;exSave();examRun()}
+    };
+    g('exdel').onclick=()=>{if(confirm('途中のテストを破棄しますか？')){try{localStorage.removeItem(exKey())}catch(e){}examSetup(EXP)}};
+  }
+  g('exreset').onclick=()=>{if(confirm('出題履歴をリセットしますか？')){try{localStorage.removeItem(exSeenKey())}catch(e){}toast('出題履歴をリセットしました')}};
+  if(lastR)g('exlast').onclick=()=>examResult(lastR);
+  g('exgo').onclick=()=>{
+    if(!EXP.length){alert('出題範囲に問題がありません');return}
+    if(saved&&!confirm('途中のテストがあります。破棄して新しく始めますか？'))return;
+    const c={n:parseInt(g('exn').value,10)||0,tl:parseInt(g('ext').value,10)||0,pass:parseInt(g('exp').value,10)||80,dir:g('exd').value,listen:g('exl').checked,avoid:g('exa').checked};
+    lsSet('vocab-excfg-'+BOOK_ID,c);
+    const run={...c,n:c.n||EXP.length};
+    const qs=exBuild(run,EXP);
+    EX={id:Date.now(),cfg:run,qs,a:qs.map(()=>null),used:0,t0:null,running:false,tab:'paper'};
+    exSave();examRun();
+  };
+}
+function examRun(){
+  if(!EX)return;
+  exStop();
+  EX.running=true;EX.t0=Date.now();
+  const n=EX.qs.length,cfg=EX.cfg;
+  const paper=EX.qs.map((q,i)=>{
+    const w=byId[q.w];
+    const h=q.k==='ls'?`<div class="qt">🎧 音声を聞いて、意味を選ぶ</div><div class="row">${spkL(w.en,'聞く')}${spkL(w.en,'ゆっくり','slow')}</div>`
+      :q.k==='ej'?`<div class="qt">${esc(w.en)}${spk(w.en)}</div>`:`<div class="qt">${esc(w.ja)}</div>`;
+    const ops=q.o.map((id,j)=>`<button type="button" class="op" data-q="${i}" data-c="${j}"><span class="cn">${CN[j]}</span><span>${esc(q.k==='je'?byId[id].en:byId[id].ja)}</span></button>`).join('');
+    return`<div class="qi" id="qi${i}"><div class="qh"><span class="no">${i+1}</span><div style="flex:1">${h}</div></div>${ops}</div>`;
+  }).join('');
+  const sheet=EX.qs.map((q,i)=>`<div class="sr" id="sr${i}"><button type="button" class="sn" data-go="${i}">${i+1}</button>${q.o.map((_,j)=>`<button type="button" class="bub" data-q="${i}" data-c="${j}">${CN[j]}</button>`).join('')}</div>`).join('');
+  app.innerHTML=`<div class="ex-wrap ${EX.tab==='sheet'?'show-sheet':'show-paper'}" id="exw">
+  <div class="head"><span>模擬テスト　<b id="excl"></b>　回答 <b id="exans">0</b>/${n}</span><button id="expause">中断</button></div>
+  <div class="ex-tabs"><button type="button" id="tabp">問題用紙</button><button type="button" id="tabs">マークシート</button></div>
+  <div class="ex-panes">
+    <div class="paper">${paper}<button class="main" id="exsub2">提出して採点する</button></div>
+    <div class="sheet"><h2 style="margin-top:0">マークシート</h2><div class="sheet-body">${sheet}</div><button class="main" id="exsub" style="margin-top:12px">提出して採点する</button></div>
+  </div></div>`;
+  const wrap=document.getElementById('exw');
+  const setTab=t=>{
+    EX.tab=t;
+    if(wrap){wrap.classList.toggle('show-paper',t==='paper');wrap.classList.toggle('show-sheet',t==='sheet')}
+    document.getElementById('tabp').classList.toggle('cur',t==='paper');
+    document.getElementById('tabs').classList.toggle('cur',t==='sheet');
+  };
+  document.getElementById('tabp').onclick=()=>{setTab('paper');exSave()};
+  document.getElementById('tabs').onclick=()=>{setTab('sheet');exSave()};
+  setTab(EX.tab==='sheet'?'sheet':'paper');
+  const refresh=i=>{
+    const a=EX.a[i];
+    app.querySelectorAll('[data-q="'+i+'"]').forEach(b=>b.classList.toggle('on',+b.dataset.c===a));
+    const sr=document.getElementById('sr'+i);if(sr)sr.classList.toggle('done',a!==null);
+  };
+  const count=()=>{document.getElementById('exans').textContent=EX.a.filter(x=>x!==null).length};
+  EX.qs.forEach((_,i)=>refresh(i));count();
+  app.querySelectorAll('[data-q]').forEach(b=>b.onclick=()=>{
+    const i=+b.dataset.q,c=+b.dataset.c;
+    EX.a[i]=EX.a[i]===c?null:c;
+    refresh(i);count();exSave();
+  });
+  app.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>{
+    const el=document.getElementById('qi'+b.dataset.go);
+    if(el){setTab('paper');el.scrollIntoView({behavior:'smooth',block:'center'})}
+  });
+  document.getElementById('expause').onclick=()=>{exPause();home();toast('中断しました。ホームの「続きから」で再開できます')};
+  document.getElementById('exsub').onclick=()=>examSubmit(false);
+  document.getElementById('exsub2').onclick=()=>examSubmit(false);
+  const clk=document.getElementById('excl');
+  const tick=()=>{
+    if(!EX||!EX.running)return;
+    const u=exUsed();
+    if(cfg.tl>0){
+      const left=cfg.tl*60-u;
+      clk.textContent='残り '+fmtT(left);clk.classList.toggle('warn',left<60);
+      if(left<=0)examSubmit(true);
+    }else clk.textContent='経過 '+fmtT(u);
+  };
+  tick();exTimer=setInterval(tick,1000);
+}
+function examSubmit(auto){
+  if(!EX)return;
+  if(!auto){
+    const un=EX.a.filter(x=>x===null).length;
+    if(!confirm(un>0?'未回答が'+un+'問あります。提出して採点しますか？':'提出して採点しますか？'))return;
+  }
+  exStop();
+  const used=exUsed();
+  const R={qs:EX.qs,a:EX.a,cfg:EX.cfg,used,t:Date.now()};
+  const seen=lsGet(exSeenKey(),{});
+  let c=0;
+  R.qs.forEach((q,i)=>{
+    const ok=R.a[i]===q.o.indexOf(q.w);
+    if(ok)c++;
+    srsMark(q.w,ok);statAdd(ok);
+    if(!ok)store[q.w]=(store[q.w]||0)+1;
+    const e=seen[q.w]||{c:0,l:0};e.c++;e.l=Date.now();seen[q.w]=e;
+  });
+  save();lsSet(exSeenKey(),seen);
+  R.c=c;R.n=R.qs.length;R.pct=Math.round(c/R.n*100);R.pass=R.pct>=R.cfg.pass;
+  const hist=lsGet(exHistKey(),[]);
+  hist.unshift({t:R.t,n:R.n,c,pct:R.pct,used:Math.round(used),pass:R.pass});
+  lsSet(exHistKey(),hist.slice(0,30));
+  lsSet(exLastKey(),R);
+  try{localStorage.removeItem(exKey())}catch(e){}
+  game.ex=(game.ex||0)+1;if(R.pass)game.exPass=(game.exPass||0)+1;if(c===R.n)game.exFull=(game.exFull||0)+1;
+  xpAdd(c*5+(R.pass?50:0)+(c===R.n?50:0));
+  achCheck();
+  EX=null;
+  examResult(R);
+}
+function examResult(R){
+  exStop();
+  const wrong=[];
+  R.qs.forEach((q,i)=>{if(R.a[i]!==q.o.indexOf(q.w))wrong.push(q.w)});
+  const unans=R.a.filter(x=>x===null).length;
+  const sheet=R.qs.map((q,i)=>{
+    const ci=q.o.indexOf(q.w),a=R.a[i],ok=a===ci;
+    return`<div class="sr"><span class="sn">${i+1}</span>${q.o.map((_,j)=>`<span class="bub${j===a?(ok?' on ok':' on ng'):''}${j===ci?' ans':''}">${CN[j]}</span>`).join('')}<span class="rm ${ok?'ok':'ng'}">${ok?'○':'×'}</span></div>`;
+  }).join('');
+  const rows=R.qs.map((q,i)=>{
+    const w=byId[q.w],ci=q.o.indexOf(q.w),a=R.a[i],ok=a===ci;
+    const txt=id=>q.k==='je'?byId[id].en:byId[id].ja;
+    const qt=q.k==='je'?w.ja:q.k==='ls'?'🎧 '+w.en:w.en;
+    return`<div class="rr${ok?'':' wr'}"><div style="flex:1"><span class="num">${i+1}</span><b>${esc(qt)}</b>${spk(w.en)}<br><span>正解 ${CN[ci]} ${esc(txt(q.w))}</span>${ok?'':`<br><span class="bad">あなたの答え: ${a===null?'未回答':CN[a]+' '+esc(txt(q.o[a]))}</span>`}${nt(w)}</div><b class="${ok?'okm':'ngm'}">${ok?'○':'×'}</b></div>`;
+  }).join('');
+  app.innerHTML=`<h1>${R.pass?'合格！':'もう少し！'}</h1><div class="score">${R.c} / ${R.n}</div>
+  <p style="text-align:center;color:var(--sub);margin-top:-8px">正答率 ${R.pct}%（合格ライン ${R.cfg.pass}%）　所要時間 ${fmtT(R.used)}　未回答 ${unans}問</p>
+  <h2>マークシート（答え合わせ）</h2>
+  <p style="color:var(--sub);font-size:14px;margin:0 0 6px">塗りつぶし＝あなたの答え　二重の輪＝正解</p>
+  <div class="sheet"><div class="sheet-body" style="columns:2 230px">${sheet}</div></div>
+  <h2>解説</h2>
+  <div class="row"><button class="main" id="fAll">すべて</button><button id="fNg">間違いのみ（${wrong.length}）</button></div>
+  <div id="rrs" style="margin-top:12px">${rows}</div>
+  ${wrong.length?'<div class="row"><button class="main" id="exrv">間違えた問題をクイズで復習</button></div>':''}
+  <div class="row"><button class="main" id="exnew">新しいテスト</button></div>
+  <div class="row"><button id="exhome">ホームへ</button></div>`;
+  const g=id=>document.getElementById(id);
+  g('fAll').onclick=()=>g('rrs').classList.remove('only-wr');
+  g('fNg').onclick=()=>g('rrs').classList.add('only-wr');
+  if(wrong.length)g('exrv').onclick=()=>{last.tl=0;start('qz',wrong.map(id=>byId[id]),'ej',true,false)};
+  g('exnew').onclick=()=>examSetup();
+  g('exhome').onclick=home;
+}
+
 let S={},last={rng:'',pos:'all',dir:'ej',from:1,to:100};
 const getNote=w=>NOTES&&(NOTES[w.id]||NOTES[String(w.id).padStart(3,'0')]||NOTES[String(Number(w.id))]);
 const nt=w=>{const t=getNote(w);return t?`<div class="note">${esc(t)}</div>`:''};
@@ -754,11 +1213,13 @@ const makeMask=(en,rev)=>{
     return shown<=rev?ch:'_';
   }).join(' ');
 };
-const TEST_MODES={fc:'フラッシュカード',qz:'4択クイズ',ty:'日→英 入力',mt:'マッチング',lc:'リスニング 4択',lt:'リスニング 書き取り',fb:'穴埋めスペル',pr:'発音練習'};
+const TEST_MODES={fc:'フラッシュカード',qz:'4択クイズ',ty:'日→英 入力',mt:'マッチング',lc:'リスニング 4択',lt:'リスニング 書き取り',fb:'穴埋めスペル',hg:'ハングマン',bt:'モンスターバトル',pr:'発音練習'};
 const MODES={...TEST_MODES,ls:'単語一覧・流し見'};
 
 function home(){
   stopTA();prStop();document.onkeydown=null;
+  if(EX&&EX.running)exPause();
+  exStop();
   if(!W.length)return lockScreen();
   const maxId=W.reduce((m,w)=>Math.max(m,w.id),0);
   const cnt=(lo,hi)=>W.filter(w=>w.id>=lo&&w.id<=hi).length;
@@ -777,6 +1238,7 @@ function home(){
   const posCnt=p=>W.filter(w=>w.pos.includes(p)).length;
   app.innerHTML=`<div class="head"><span>全${W.length}語</span><button id="lk">単語帳切替・ロック</button></div>
   <h1>${esc(BOOK_TITLE)}</h1>
+  ${lvHtml()}${exResumeHtml()}
   ${dueList.length?`<div class="due-box"><span>今日の復習: <b>${dueList.length}語</b></span><button class="main" id="dueGo">復習スタート</button></div>`:'<div class="due-box none">今日の復習はありません</div>'}
   <label for="rng">出題範囲(テストはランダム・一覧は番号順)</label><select id="rng">
   <option value="all">${W.length}問 全部</option>
@@ -804,6 +1266,7 @@ function home(){
   <select id="tl"><option value="0">なし</option><option value="30">30秒</option><option value="60">1分</option><option value="120">2分</option><option value="300">5分</option></select>
   <div class="grid">${Object.entries(TEST_MODES).map(([k,v])=>`<button class="main" data-m="${k}">${v}</button>`).join('')}</div>
   <button class="sub-main" data-m="ls">単語一覧・流し見</button>
+  <button class="sub-main" id="exbtn">模擬テスト（マークシート）</button>
   <button class="sub-main" id="stbtn">学習記録</button>
   <h2>間違えた問題</h2><button id="rv">一覧を見る(${n}語)</button>${ttsSettingsHtml()}`;
   document.getElementById('lk').onclick=()=>{
@@ -833,27 +1296,42 @@ function home(){
     start(b.dataset.m,pool,d.value,!isList,r.value==='wrong',pSel.value)});
   document.getElementById('rv').onclick=review;
   document.getElementById('stbtn').onclick=statsView;
+  const er=document.getElementById('exResume');if(er)er.onclick=()=>{if(exLoad())examRun()};
+  document.getElementById('exbtn').onclick=()=>{
+    let from=Math.max(1,parseInt(rf.value,10)||1),to=Math.min(maxId,parseInt(rt.value,10)||100);
+    if(from>to)[from,to]=[to,from];
+    last={rng:r.value,pos:pSel.value,dir:d.value,from,to,tl:parseInt(document.getElementById('tl').value,10)||0};
+    let pool;
+    if(r.value==='all')pool=W;
+    else if(r.value==='wrong')pool=Object.keys(store).map(Number).filter(i=>byId[i]).map(i=>byId[i]);
+    else if(r.value==='due')pool=dueList;
+    else if(r.value==='custom')pool=W.filter(w=>w.id>=from&&w.id<=to);
+    else{const[a,z]=r.value.split('-').map(Number);pool=W.filter(w=>w.id>=a&&w.id<=z)}
+    if(pSel.value!=='all')pool=pool.filter(w=>w.pos.includes(pSel.value));
+    if(!pool.length){alert('この範囲・品詞に問題がありません');return}
+    examSetup(pool);
+  };
   const dg=document.getElementById('dueGo');if(dg)dg.onclick=()=>{last.tl=parseInt(document.getElementById('tl').value,10)||0;start('qz',dueList,d.value,true,false)};
   initTtsSettings();
 }
 
 function start(mode,pool,dir,shuf,fromWrong,initPos='all'){
-  if((mode==='qz'||mode==='lc')&&W.length<4){alert('4択には4語以上のデータが必要です');return}
+  if((mode==='qz'||mode==='lc'||mode==='bt')&&W.length<4){alert('4択には4語以上のデータが必要です');return}
   if((mode==='lc'||mode==='lt')&&!TTS.ok){alert('この端末・ブラウザは音声読み上げに対応していません');return}
   const ordered=shuf?shuffle(pool):[...pool].sort((a,b)=>a.id-b.id);
   S={mode,list:ordered,i:0,ok:0,wrong:[],dir,fromWrong,shuf,initPos,pool:[...pool]};
-  stopTA();
+  stopTA();COMBO=0;
   const limit=TIMED.has(mode)?(last.tl||0):0;
   if(limit){S.limit=limit;S.tStart=Date.now();S.tEnd=S.tStart+limit*1000;taTimer=setInterval(taTick,200)}
   run();
 }
-const run=()=>({fc,qz,ty,mt,ls,lc,lt,fb,pr})[S.mode]();
+const run=()=>({fc,qz,ty,mt,ls,lc,lt,fb,hg,bt,pr})[S.mode]();
 function head(){
   if(S.limit){const left=Math.max(0,S.tEnd-Date.now());return`<div class="head"><span>${MODES[S.mode]}　残り<b id="tm">${Math.ceil(left/1000)}</b>秒　正解<b>${S.ok}</b></span><button onclick="home()">終了</button></div><div class="bar"><i id="tab" style="width:${left/(S.limit*10)}%"></i></div>`}
   return`<div class="head"><span>${MODES[S.mode]} ${Math.min(S.i+1,S.list.length)} / ${S.list.length}</span><button onclick="home()">終了</button></div><div class="bar"><i style="width:${S.i/S.list.length*100}%"></i></div>`;
 }
 function mark(w,ok){
-  srsMark(w.id,ok);statAdd(ok);
+  srsMark(w.id,ok);statAdd(ok);onAnswer(ok);
   if(ok){S.ok++;if(S.fromWrong){delete store[w.id];save()}}
   else{if(!S.wrong.includes(w.id))S.wrong.push(w.id);store[w.id]=(store[w.id]||0)+1;save()}
 }
