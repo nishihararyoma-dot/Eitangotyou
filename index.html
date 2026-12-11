@@ -569,6 +569,7 @@ function loadProgress(id){
   try{srs=JSON.parse(localStorage.getItem('vocab-srs-'+id)||'{}')||{}}catch(e){srs={}}
   try{stats=JSON.parse(localStorage.getItem('vocab-stats-'+id)||'{}')||{}}catch(e){stats={}}
   try{game=Object.assign({xp:0,ach:{},bt:0,hm:0,bestCombo:0},JSON.parse(localStorage.getItem('vocab-game-'+id)||'{}'))}catch(e){game={xp:0,ach:{},bt:0,hm:0,bestCombo:0}}
+  if(!game.seen)game.seen={};
 }
 const saveSrs=()=>{try{localStorage.setItem('vocab-srs-'+BOOK_ID,JSON.stringify(srs))}catch(e){}};
 const saveStats=()=>{try{localStorage.setItem('vocab-stats-'+BOOK_ID,JSON.stringify(stats))}catch(e){}};
@@ -686,12 +687,12 @@ function taTick(){
 }
 function doneTimed(timeup){
   stopTA();document.onkeydown=null;
-  const key='vocab-ta-'+BOOK_ID+'-'+S.mode+'-'+S.dir+'-'+S.limit;
+  const key='vocab-ta-'+BOOK_ID+'-'+S.mode+'-'+S.dir+'-'+(S.base||S.limit);
   let best=0;try{best=parseInt(localStorage.getItem(key)||'0',10)||0}catch(e){}
   const rec=S.ok>best;
   if(rec){try{localStorage.setItem(key,String(S.ok))}catch(e){}}
   const w=S.wrong.map(i=>byId[i]).filter(Boolean);
-  const label=S.limit>=60&&S.limit%60===0?(S.limit/60)+'分':S.limit+'秒';
+  const bl=S.base||S.limit;const label=(bl>=60&&bl%60===0?(bl/60)+'分':bl+'秒')+(S.limit>bl?'＋特典'+(S.limit-bl)+'秒':'');
   app.innerHTML=`<h1>${timeup?'タイムアップ！':'全問終了！'}</h1><div class="score">${S.ok} 問正解</div>
   <p style="text-align:center;color:var(--sub);margin-top:-8px">${MODES[S.mode]}・${label}　${rec?'ベスト更新！':'ベスト: '+best+'問'}</p>
   ${w.length?`<h2>間違えた問題(${w.length}語・保存済み)</h2><div class="list">${w.map(x=>`<div><div style="flex:1"><b>${esc(x.en)}</b>${spk(x.en)} <span>${esc(x.ja)}</span>${nt(x)}</div></div>`).join('')}</div>`:''}
@@ -763,6 +764,7 @@ function pr(){
       if(PR.url)URL.revokeObjectURL(PR.url);
       PR.url=URL.createObjectURL(new Blob(chunks,{type:mr.mimeType||type||'audio/mp4'}));
       document.getElementById('recx').hidden=false;
+      xpAdd(3);
     };
     mr.start();
     recBtn.classList.add('on');recBtn.firstElementChild.textContent='■ 停止';
@@ -791,7 +793,7 @@ function pr(){
       const alts=Array.from(ev.results[0]).map(a=>a.transcript);
       const t=normSp(speakText(w.en)),tj=t.replace(/ /g,'');
       const ok=alts.some(a=>{const n=normSp(a);return n===t||n.replace(/ /g,'')===tj});
-      if(ok)S.prRes[w.id]='ok';else if(S.prRes[w.id]!=='ok')S.prRes[w.id]='ng';
+      if(ok){if(S.prRes[w.id]!=='ok'){xpAdd(15);achCheck()}S.prRes[w.id]='ok'}else if(S.prRes[w.id]!=='ok')S.prRes[w.id]='ng';
       m.innerHTML=`<div class="msg ${ok?'':'bad'}">${ok?'合格！':'もう一度'}　聞き取られた言葉: <b>${esc(alts[0]||'')}</b></div>`;
     };
     r.onerror=ev=>{
@@ -818,7 +820,7 @@ function donePr(){
 }
 
 /* ===== ゲーム要素: XP・レベル・コンボ・実績 ===== */
-let game={xp:0,ach:{},bt:0,hm:0,bestCombo:0};
+let game={xp:0,ach:{},bt:0,hm:0,bestCombo:0,seen:{}};
 let COMBO=0;
 const saveGame=()=>{try{localStorage.setItem('vocab-game-'+BOOK_ID,JSON.stringify(game))}catch(e){}};
 function toast(msg,cls){
@@ -835,9 +837,15 @@ function xpAdd(n){
   if(a>b)toast('LEVEL UP!  Lv.'+a+'　'+titleOf(a),'lv');
   saveGame();
 }
+function perks(l){
+  l=l||lvOf(game.xp);
+  return{time:Math.min(30,(l-1)*2),exTime:Math.min(300,(l-1)*10),charm:Math.min(5,Math.floor(l/4)),atk:Math.floor((l-1)/5),heart:Math.min(3,Math.floor(l/6)),life:Math.min(3,Math.floor((l-1)/4))};
+}
 function lvHtml(){
   const l=lvOf(game.xp),lo=(l-1)*(l-1)*40,hi=l*l*40,p=Math.round((game.xp-lo)/(hi-lo)*100);
-  return`<div class="lvbox"><div><b>Lv.${l}</b>　${esc(titleOf(l))}</div><div class="lvbar"><i style="width:${p}%"></i></div><div class="lvsub">次のレベルまで ${hi-game.xp} XP</div></div>`;
+  const k=perks(l);let nx=0;
+  for(let x=l+1;x<l+40;x++){if(JSON.stringify(perks(x))!==JSON.stringify(k)){nx=x;break}}
+  return`<div class="lvbox"><div><b>Lv.${l}</b>　${esc(titleOf(l))}</div><div class="lvbar"><i style="width:${p}%"></i></div><div class="lvsub">次のレベルまで ${hi-game.xp} XP</div><div class="lvsub" style="margin-top:6px">レベル特典（全モード共通）: 制限時間 +${k.time}秒 ／ お守り ${k.charm}個（各プレイでミスを帳消し）／ バトル 攻撃+${k.atk}・ハート+${k.heart} ／ ハングマン ライフ+${k.life}${nx?'<br>次の強化は Lv.'+nx:''}</div></div>`;
 }
 function onAnswer(ok){
   if(ok){
@@ -894,7 +902,7 @@ function hg(){
   const chars=[...w.en];
   const isL=c=>/[a-zA-Z]/.test(c);
   const target=[...new Set(chars.filter(isL).map(c=>c.toLowerCase()))];
-  const used=new Set();let miss=0,fin=false;const MAX=6;
+  const used=new Set();let miss=0,fin=false;const MAX=6+perks().life;
   app.innerHTML=head()+`<div class="q">${esc(w.ja)}</div>${TTS.ok?`<div class="row">${spkL(w.en,'聞く')}${spkL(w.en,'ゆっくり','slow')}</div>`:''}<div class="hm-word" id="hmw"></div><div class="hm-life" id="hml"></div><div class="hm-keys">${'abcdefghijklmnopqrstuvwxyz'.split('').map(k=>`<button type="button" data-k="${k}">${k.toUpperCase()}</button>`).join('')}</div><div class="row"><button id="hmh">ヒント（ミス1回ぶん）</button></div><div id="m"></div>`;
   const wEl=document.getElementById('hmw'),lEl=document.getElementById('hml'),hint=document.getElementById('hmh');
   const keys=[...app.querySelectorAll('.hm-keys button')];
@@ -932,37 +940,37 @@ function hg(){
 /* ===== モンスターバトル ===== */
 const MONS=['👾','👻','🐲','🦖','🧟','👹','🦑','🐉','🤖','🦄'];
 function bt(){
-  if(S.stage===undefined){S.stage=1;S.mmax=5;S.mhp=5;S.hearts=3;S.kills=0}
+  if(S.stage===undefined){S.stage=1;S.mmax=5;S.mhp=5;S.hmax=3+perks().heart;S.hearts=S.hmax;S.kills=0}
   const w=S.list[S.i];
   if(!w)return btEnd(true);
   const ej=S.dir==='ej',q=ej?w.en:w.ja,k=ej?'ja':'en';
   const opts=shuffle([w,...shuffle(W.filter(x=>x.id!==w.id&&x[k]!==w[k])).slice(0,3)]);
-  const hearts=n=>'♥'.repeat(Math.max(0,n))+'♡'.repeat(Math.max(0,3-n));
+  const hearts=n=>'♥'.repeat(Math.max(0,n))+'♡'.repeat(Math.max(0,S.hmax-n));
   app.innerHTML=head()+`<div class="bt-mon"><div class="bt-em" id="btem">${MONS[(S.stage-1)%MONS.length]}</div><div class="bt-bar"><i id="btb" style="width:${S.mhp/S.mmax*100}%"></i></div><div class="bt-info">Stage ${S.stage}　モンスターHP <b id="bthp">${S.mhp}</b> / ${S.mmax}　　あなた <span class="hm-life" style="font-size:20px;letter-spacing:2px">${hearts(S.hearts)}</span></div></div><div class="q">${esc(q)}${ej?spk(w.en):''}</div><div class="opts">${opts.map(o=>`<button data-i="${o.id}">${esc(o[k])}</button>`).join('')}</div>`;
   if(ej)autoSpeak(w.en);
   let ans=false;const SS=S;
   app.querySelectorAll('.opts button').forEach(b=>b.onclick=()=>{
     if(ans)return;ans=true;
     const ok=+b.dataset.i===w.id;
-    mark(w,ok);
+    const forgiven=mark(w,ok);
     b.classList.add(ok?'ok':'ng');
     if(!ok)app.querySelectorAll('.opts button').forEach(x=>{if(+x.dataset.i===w.id)x.classList.add('ok')});
     const em=document.getElementById('btem');
     if(ok){
-      const dmg=1+Math.min(2,Math.floor(COMBO/4));
+      const dmg=1+Math.min(2,Math.floor(COMBO/4))+perks().atk;
       S.mhp=Math.max(0,S.mhp-dmg);
       document.getElementById('btb').style.width=(S.mhp/S.mmax*100)+'%';
       document.getElementById('bthp').textContent=S.mhp;
       if(em)em.classList.add('hit');
       toast('−'+dmg+' ダメージ','dm');
-    }else{S.hearts--;if(em)em.classList.add('atk')}
+    }else{if(!forgiven)S.hearts--;if(em)em.classList.add('atk')}
     setTimeout(()=>{
       if(S!==SS||S.over)return;
       if(S.hearts<=0)return btEnd(false);
       if(S.mhp<=0){
         S.kills++;game.bt=(game.bt||0)+1;xpAdd(30);saveGame();achCheck();
         toast('モンスターを倒した！','cb');
-        S.stage++;S.mmax+=2;S.mhp=S.mmax;S.hearts=Math.min(3,S.hearts+1);
+        S.stage++;S.mmax+=2;S.mhp=S.mmax;S.hearts=Math.min(S.hmax,S.hearts+1);
       }
       S.i++;bt();
     },ok?650:1100);
@@ -1039,7 +1047,7 @@ function examSetup(pool){
   <p style="color:var(--sub);font-size:15px;margin:0">出題範囲: ホームで選んだ範囲（${EXP.length}語）</p>
   <label for="exn">問題数</label>${sel('exn',[[10,'10問'],[20,'20問'],[50,'50問'],[100,'100問'],[0,'範囲の全部（'+EXP.length+'問）']],cfg.n)}
   <label for="exd">出題の向き</label>${sel('exd',[['ej','英語 → 日本語'],['je','日本語 → 英語'],['mix','まぜる']],cfg.dir)}
-  <label for="ext">制限時間</label>${sel('ext',[[0,'なし'],[10,'10分'],[20,'20分'],[30,'30分'],[60,'60分']],cfg.tl)}
+  <label for="ext">制限時間（レベル特典 +${perks().exTime}秒）</label>${sel('ext',[[0,'なし'],[10,'10分'],[20,'20分'],[30,'30分'],[60,'60分']],cfg.tl)}
   <label for="exp">合格ライン</label>${sel('exp',[[60,'60%'],[70,'70%'],[80,'80%'],[90,'90%']],cfg.pass)}
   <label class="chk"><input type="checkbox" id="exl"${cfg.listen&&TTS.ok?' checked':''}${TTS.ok?'':' disabled'}>リスニング問題を3割まぜる</label>
   <label class="chk"><input type="checkbox" id="exa"${cfg.avoid?' checked':''}>過去に出した問題を避ける（全部出し切るまで重複しない）</label>
@@ -1062,7 +1070,7 @@ function examSetup(pool){
     if(saved&&!confirm('途中のテストがあります。破棄して新しく始めますか？'))return;
     const c={n:parseInt(g('exn').value,10)||0,tl:parseInt(g('ext').value,10)||0,pass:parseInt(g('exp').value,10)||80,dir:g('exd').value,listen:g('exl').checked,avoid:g('exa').checked};
     lsSet('vocab-excfg-'+BOOK_ID,c);
-    const run={...c,n:c.n||EXP.length};
+    const run={...c,n:c.n||EXP.length,bonus:c.tl>0?perks().exTime:0};
     const qs=exBuild(run,EXP);
     EX={id:Date.now(),cfg:run,qs,a:qs.map(()=>null),used:0,t0:null,running:false,tab:'paper'};
     exSave();examRun();
@@ -1122,7 +1130,7 @@ function examRun(){
     if(!EX||!EX.running)return;
     const u=exUsed();
     if(cfg.tl>0){
-      const left=cfg.tl*60-u;
+      const left=cfg.tl*60+(cfg.bonus||0)-u;
       clk.textContent='残り '+fmtT(left);clk.classList.toggle('warn',left<60);
       if(left<=0)examSubmit(true);
     }else clk.textContent='経過 '+fmtT(u);
@@ -1143,7 +1151,7 @@ function examSubmit(auto){
   R.qs.forEach((q,i)=>{
     const ok=R.a[i]===q.o.indexOf(q.w);
     if(ok)c++;
-    srsMark(q.w,ok);statAdd(ok);
+    srsMark(q.w,ok);statAdd(ok);game.seen[q.w]=Date.now();
     if(!ok)store[q.w]=(store[q.w]||0)+1;
     const e=seen[q.w]||{c:0,l:0};e.c++;e.l=Date.now();seen[q.w]=e;
   });
@@ -1318,11 +1326,17 @@ function home(){
 function start(mode,pool,dir,shuf,fromWrong,initPos='all'){
   if((mode==='qz'||mode==='lc'||mode==='bt')&&W.length<4){alert('4択には4語以上のデータが必要です');return}
   if((mode==='lc'||mode==='lt')&&!TTS.ok){alert('この端末・ブラウザは音声読み上げに対応していません');return}
-  const ordered=shuf?shuffle(pool):[...pool].sort((a,b)=>a.id-b.id);
+  const ordered=shuf?shuffle(pool).sort((a,b)=>(game.seen[a.id]||0)-(game.seen[b.id]||0)):[...pool].sort((a,b)=>a.id-b.id);
   S={mode,list:ordered,i:0,ok:0,wrong:[],dir,fromWrong,shuf,initPos,pool:[...pool]};
   stopTA();COMBO=0;
   const limit=TIMED.has(mode)?(last.tl||0):0;
-  if(limit){S.limit=limit;S.tStart=Date.now();S.tEnd=S.tStart+limit*1000;taTimer=setInterval(taTick,200)}
+  const pk=perks();
+  S.charm=pk.charm;
+  if(limit){S.base=limit;S.limit=limit+pk.time;S.tStart=Date.now();S.tEnd=S.tStart+S.limit*1000;taTimer=setInterval(taTick,200)}
+  {const parts=[];
+   if(pk.charm>0&&mode!=='ls'&&mode!=='pr')parts.push('お守り×'+pk.charm);
+   if(limit&&pk.time>0)parts.push('時間+'+pk.time+'秒');
+   if(parts.length)toast('レベル特典: '+parts.join('・'),'lv')}
   run();
 }
 const run=()=>({fc,qz,ty,mt,ls,lc,lt,fb,hg,bt,pr})[S.mode]();
@@ -1331,6 +1345,8 @@ function head(){
   return`<div class="head"><span>${MODES[S.mode]} ${Math.min(S.i+1,S.list.length)} / ${S.list.length}</span><button onclick="home()">終了</button></div><div class="bar"><i style="width:${S.i/S.list.length*100}%"></i></div>`;
 }
 function mark(w,ok){
+  game.seen[w.id]=Date.now();
+  if(!ok&&S.charm>0){S.charm--;toast('お守り発動！ミスを帳消し（残り'+S.charm+'個）','lv');return true}
   srsMark(w.id,ok);statAdd(ok);onAnswer(ok);
   if(ok){S.ok++;if(S.fromWrong){delete store[w.id];save()}}
   else{if(!S.wrong.includes(w.id))S.wrong.push(w.id);store[w.id]=(store[w.id]||0)+1;save()}
