@@ -218,6 +218,10 @@ button.spkL.rec.on{background:var(--badbg)}
 .shop-card button{min-height:46px;font-size:16px}
 .shop-act{display:flex;gap:8px;flex-shrink:0}
 .shop-act button{width:auto;min-height:44px;padding:6px 14px;font-size:15px}
+
+#burst{position:fixed;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:60;overflow:hidden}
+#burst .pt{position:absolute;top:-6vh;animation:pfall var(--dur) ease-in forwards}
+@keyframes pfall{to{transform:translate(var(--dx),108vh) rotate(360deg);opacity:.9}}
 </style></head><body><main id="app"></main>
 <script src="data.js"></script>
 <script src="data2.js"></script>
@@ -556,7 +560,7 @@ function fillVoices(){
     if(g.length)h+=`<optgroup label="${label}の声">${g.map(v=>`<option value="${esc(v.voiceURI)}">${esc(voiceBase(v))}${voiceHQ(v)?'（高品質）':''}</option>`).join('')}</optgroup>`;
   }
   const sp=vs.filter(v=>VOICE_NOVELTY.has(voiceBase(v)));
-  const fxo=FX.filter(f=>game.own['fx:'+f.id]);
+  const fxo=FX.filter(f=>owned('fx:'+f.id));
   if(sp.length||fxo.length)h+=`<optgroup label="特殊な声（ショップで解放）">${fxo.map(f=>`<option value="fx:${f.id}">${esc(f.name)}</option>`).join('')}${sp.map(v=>`<option value="${esc(v.voiceURI)}">${esc(voiceBase(v))}</option>`).join('')}</optgroup>`;
   sel.innerHTML=h;
   sel.value=TTS.voice;
@@ -707,13 +711,13 @@ function taTick(){
 }
 function doneTimed(timeup){
   stopTA();document.onkeydown=null;
-  const key='vocab-ta-'+BOOK_ID+'-'+S.mode+'-'+S.dir+'-'+(S.base||S.limit);
+  const key='vocab-ta-'+BOOK_ID+'-'+S.mode+'-'+S.dir+'-'+S.limit;
   let best=0;try{best=parseInt(localStorage.getItem(key)||'0',10)||0}catch(e){}
   const rec=S.ok>best;
   if(rec){try{localStorage.setItem(key,String(S.ok))}catch(e){}}
-  coinAdd(5+Math.floor(S.ok/2)+(rec?10:0),timeup?'タイムアップ':'クリア');
+  coinAdd(5+Math.floor(S.ok/2)+(rec?10:0),timeup?'タイムアップ':'クリア');celebrate();
   const w=S.wrong.map(i=>byId[i]).filter(Boolean);
-  const bl=S.base||S.limit;const label=(bl>=60&&bl%60===0?(bl/60)+'分':bl+'秒')+(S.limit>bl?'＋特典'+(S.limit-bl)+'秒':'');
+  const bl=S.limit;const label=bl>=60&&bl%60===0?(bl/60)+'分':bl+'秒';
   app.innerHTML=`<h1>${timeup?'タイムアップ！':'全問終了！'}</h1><div class="score">${S.ok} 問正解</div>
   <p style="text-align:center;color:var(--sub);margin-top:-8px">${MODES[S.mode]}・${label}　${rec?'ベスト更新！':'ベスト: '+best+'問'}</p>
   ${w.length?`<h2>間違えた問題(${w.length}語・保存済み)</h2><div class="list">${w.map(x=>`<div><div style="flex:1"><b>${esc(x.en)}</b>${spk(x.en)} <span>${esc(x.ja)}</span>${nt(x)}</div></div>`).join('')}</div>`:''}
@@ -852,29 +856,27 @@ function toast(msg,cls){
 }
 const lvOf=xp=>Math.floor(Math.sqrt(xp/40))+1;
 const TITLES=['はじめの一歩','見習い','単語集め','ことばの旅人','語彙の冒険者','単語ハンター','単語の達人','言葉の魔術師','語彙の賢者','単語王'];
-const titleOf=l=>TITLES[Math.min(TITLES.length-1,Math.floor((l-1)/3))];
+const titleOf=l=>curTitle(l);
 function xpAdd(n){
   const b=lvOf(game.xp);game.xp+=n;const a=lvOf(game.xp);
-  if(a>b){let c=0;for(let l=b+1;l<=a;l++)c+=30+10*l;game.coins=(game.coins||0)+c;toast('LEVEL UP!  Lv.'+a+'　'+titleOf(a),'lv');toast('+'+c+' コイン','coin')}
+  if(a>b){let c=0;for(let l=b+1;l<=a;l++)c+=30+10*l;game.coins=(game.coins||0)+c;toast('LEVEL UP!  Lv.'+a+'　'+titleOf(a),'lv');toast('+'+c+' コイン','coin');LV_ALL().filter(u=>u[0]>b&&u[0]<=a).forEach(u=>toast('解放！ '+u[1],'ach'));playSnd('lv');burst(true)}
   saveGame();
 }
-function perks(l){
-  l=l||lvOf(game.xp);
-  return{time:Math.min(30,(l-1)*2),exTime:Math.min(300,(l-1)*10),charm:Math.min(5,Math.floor(l/4)),atk:Math.floor((l-1)/5),heart:Math.min(3,Math.floor(l/6)),life:Math.min(3,Math.floor((l-1)/4))};
-}
+function nextUnlock(l){let best=null;for(const [lv,name] of LV_ALL())if(lv>l&&(!best||lv<best[0]))best=[lv,name];return best}
 function lvHtml(){
   const l=lvOf(game.xp),lo=(l-1)*(l-1)*40,hi=l*l*40,p=Math.round((game.xp-lo)/(hi-lo)*100);
-  const k=perks(l);let nx=0;
-  for(let x=l+1;x<l+40;x++){if(JSON.stringify(perks(x))!==JSON.stringify(k)){nx=x;break}}
-  return`<div class="lvbox"><div><b>Lv.${l}</b>　${esc(titleOf(l))}<span style="float:right">コイン <b>${game.coins||0}</b></span></div><div class="lvbar"><i style="width:${p}%"></i></div><div class="lvsub">次のレベルまで ${hi-game.xp} XP</div><div class="lvsub" style="margin-top:6px">レベル特典（全モード共通）: 制限時間 +${k.time}秒 ／ お守り ${k.charm}個（各プレイでミスを帳消し）／ バトル 攻撃+${k.atk}・ハート+${k.heart} ／ ハングマン ライフ+${k.life}${nx?'<br>次の強化は Lv.'+nx:''}</div></div>`;
+  const nx=nextUnlock(l);
+  return`<div class="lvbox"><div>${game.avatar||'🌱'} <b>Lv.${l}</b>　${esc(titleOf(l))}<span style="float:right">コイン <b>${game.coins||0}</b></span></div><div class="lvbar"><i style="width:${p}%"></i></div><div class="lvsub">次のレベルまで ${hi-game.xp} XP${nx?'　／　次の解放: Lv.'+nx[0]+' '+esc(nx[1]):''}</div></div>`;
 }
 function onAnswer(ok){
   if(ok){
     COMBO++;if(COMBO>game.bestCombo)game.bestCombo=COMBO;
     game.coins=(game.coins||0)+1;
-    if([3,5,10,15,20,30,50].includes(COMBO)){toast(COMBO+' COMBO!　+'+COMBO+' コイン','cb');game.coins+=COMBO}
+    const ms=[3,5,10,15,20,30,50].includes(COMBO);
+    if(ms){toast(COMBO+' COMBO!　+'+COMBO+' コイン','cb');game.coins+=COMBO}
+    playSnd(ms?'cb':'ok');burst(ms);
     xpAdd(10+Math.min(COMBO-1,10));
-  }else{COMBO=0;xpAdd(2)}
+  }else{COMBO=0;playSnd('ng');xpAdd(2)}
   achCheck();
 }
 const ACH=[
@@ -924,7 +926,7 @@ function hg(){
   const chars=[...w.en];
   const isL=c=>/[a-zA-Z]/.test(c);
   const target=[...new Set(chars.filter(isL).map(c=>c.toLowerCase()))];
-  const used=new Set();let miss=0,fin=false;const MAX=6+perks().life;
+  const used=new Set();let miss=0,fin=false;const MAX=6;
   app.innerHTML=head()+`<div class="q">${esc(w.ja)}</div>${TTS.ok?`<div class="row">${spkL(w.en,'聞く')}${spkL(w.en,'ゆっくり','slow')}</div>`:''}<div class="hm-word" id="hmw"></div><div class="hm-life" id="hml"></div><div class="hm-keys">${'abcdefghijklmnopqrstuvwxyz'.split('').map(k=>`<button type="button" data-k="${k}">${k.toUpperCase()}</button>`).join('')}</div><div class="row"><button id="hmh">ヒント（ミス1回ぶん）</button></div><div id="m"></div>`;
   const wEl=document.getElementById('hmw'),lEl=document.getElementById('hml'),hint=document.getElementById('hmh');
   const keys=[...app.querySelectorAll('.hm-keys button')];
@@ -962,7 +964,7 @@ function hg(){
 /* ===== モンスターバトル ===== */
 const MONS=['👾','👻','🐲','🦖','🧟','👹','🦑','🐉','🤖','🦄'];
 function bt(){
-  if(S.stage===undefined){S.stage=1;S.mmax=5;S.mhp=5;S.hmax=3+perks().heart;S.hearts=S.hmax;S.kills=0}
+  if(S.stage===undefined){S.stage=1;S.mmax=5;S.mhp=5;S.hmax=3;S.hearts=S.hmax;S.kills=0}
   const w=S.list[S.i];
   if(!w)return btEnd(true);
   const ej=S.dir==='ej',q=ej?w.en:w.ja,k=ej?'ja':'en';
@@ -979,7 +981,7 @@ function bt(){
     if(!ok)app.querySelectorAll('.opts button').forEach(x=>{if(+x.dataset.i===w.id)x.classList.add('ok')});
     const em=document.getElementById('btem');
     if(ok){
-      const dmg=1+Math.min(2,Math.floor(COMBO/4))+perks().atk;
+      const dmg=1+Math.min(2,Math.floor(COMBO/4));
       S.mhp=Math.max(0,S.mhp-dmg);
       document.getElementById('btb').style.width=(S.mhp/S.mmax*100)+'%';
       document.getElementById('bthp').textContent=S.mhp;
@@ -1000,7 +1002,7 @@ function bt(){
 }
 function btEnd(win){
   document.onkeydown=null;stopTA();
-  if(win)coinAdd(20,'全問クリア');
+  if(win){coinAdd(20,'全問クリア');celebrate()}
   const w=S.wrong.map(i=>byId[i]).filter(Boolean);
   app.innerHTML=`<h1>${win?'全問クリア！':'ゲームオーバー'}</h1><div class="score">${S.kills} 体撃破</div>
   <p style="text-align:center;color:var(--sub);margin-top:-8px">到達 Stage ${S.stage}　正解 ${S.ok}問</p>
@@ -1070,7 +1072,7 @@ function examSetup(pool){
   <p style="color:var(--sub);font-size:15px;margin:0">出題範囲: ホームで選んだ範囲（${EXP.length}語）</p>
   <label for="exn">問題数</label>${sel('exn',[[10,'10問'],[20,'20問'],[50,'50問'],[100,'100問'],[0,'範囲の全部（'+EXP.length+'問）']],cfg.n)}
   <label for="exd">出題の向き</label>${sel('exd',[['ej','英語 → 日本語'],['je','日本語 → 英語'],['mix','まぜる']],cfg.dir)}
-  <label for="ext">制限時間（レベル特典 +${perks().exTime}秒）</label>${sel('ext',[[0,'なし'],[10,'10分'],[20,'20分'],[30,'30分'],[60,'60分']],cfg.tl)}
+  <label for="ext">制限時間</label>${sel('ext',[[0,'なし'],[10,'10分'],[20,'20分'],[30,'30分'],[60,'60分']],cfg.tl)}
   <label for="exp">合格ライン</label>${sel('exp',[[60,'60%'],[70,'70%'],[80,'80%'],[90,'90%']],cfg.pass)}
   <label class="chk"><input type="checkbox" id="exl"${cfg.listen&&TTS.ok?' checked':''}${TTS.ok?'':' disabled'}>リスニング問題を3割まぜる</label>
   <label class="chk"><input type="checkbox" id="exa"${cfg.avoid?' checked':''}>過去に出した問題を避ける（全部出し切るまで重複しない）</label>
@@ -1093,7 +1095,7 @@ function examSetup(pool){
     if(saved&&!confirm('途中のテストがあります。破棄して新しく始めますか？'))return;
     const c={n:parseInt(g('exn').value,10)||0,tl:parseInt(g('ext').value,10)||0,pass:parseInt(g('exp').value,10)||80,dir:g('exd').value,listen:g('exl').checked,avoid:g('exa').checked};
     lsSet('vocab-excfg-'+BOOK_ID,c);
-    const run={...c,n:c.n||EXP.length,bonus:c.tl>0?perks().exTime:0};
+    const run={...c,n:c.n||EXP.length};
     const qs=exBuild(run,EXP);
     EX={id:Date.now(),cfg:run,qs,a:qs.map(()=>null),used:0,t0:null,running:false,tab:'paper'};
     exSave();examRun();
@@ -1153,7 +1155,7 @@ function examRun(){
     if(!EX||!EX.running)return;
     const u=exUsed();
     if(cfg.tl>0){
-      const left=cfg.tl*60+(cfg.bonus||0)-u;
+      const left=cfg.tl*60-u;
       clk.textContent='残り '+fmtT(left);clk.classList.toggle('warn',left<60);
       if(left<=0)examSubmit(true);
     }else clk.textContent='経過 '+fmtT(u);
@@ -1189,6 +1191,7 @@ function examSubmit(auto){
   xpAdd(c*5+(R.pass?50:0)+(c===R.n?50:0));
   coinAdd(c+(R.pass?30:0)+(c===R.n?50:0),'模擬テスト');
   achCheck();
+  if(R.pass)celebrate();
   EX=null;
   examResult(R);
 }
@@ -1228,6 +1231,58 @@ function examResult(R){
 
 /* ===== コインとショップ ===== */
 let TTS_OVR=null;
+const AVATARS=[[1,'🌱'],[2,'📘'],[3,'🦊'],[4,'🐱'],[5,'🐼'],[6,'🦁'],[8,'🚀'],[10,'🐉'],[13,'🦄'],[16,'🧙'],[20,'👑']];
+const TITLE_LIST=[[1,'はじめの一歩'],[3,'見習い'],[5,'単語集め'],[8,'ことばの旅人'],[11,'語彙の冒険者'],[14,'単語ハンター'],[17,'単語の達人'],[20,'言葉の魔術師'],[25,'語彙の賢者'],[30,'単語王']];
+const EFFECTS=[[3,'sparkle','きらきら',['✨','⭐']],[7,'confetti','紙吹雪',['🎉','🎊']],[12,'fire','花火',['🎆','🎇']],[18,'hearts','ハート',['💖','💗']],[24,'rainbow','にじ',['🌈','☀️']]];
+const SOUNDS=[[2,'pico','ピコン'],[6,'chime','チャイム'],[10,'bit','8ビット'],[15,'harp','ハープ']];
+const SND_DEF={
+  pico:{w:'sine',ok:[880],cb:[660,880,1100],ng:[200],lv:[523,659,784,1047],n:0.09},
+  chime:{w:'triangle',ok:[1047,1319],cb:[784,1047,1319],ng:[392,330],lv:[523,659,784,1047,1319],n:0.16},
+  bit:{w:'square',ok:[659,988],cb:[523,659,784,1047],ng:[196,147],lv:[392,523,659,784,1047],n:0.08},
+  harp:{w:'sine',ok:[523,659,784],cb:[523,659,784,1047],ng:[262],lv:[392,523,659,784,1047,1319],n:0.14}
+};
+const owned=key=>!!game.own[key];
+const LV_ALL=()=>[...AVATARS.filter(a=>a[0]>1).map(a=>[a[0],'アバター '+a[1]]),...TITLE_LIST.filter(t=>t[0]>1).map(t=>[t[0],'称号「'+t[1]+'」']),...EFFECTS.map(e=>[e[0],'演出「'+e[2]+'」']),...SOUNDS.map(x=>[x[0],'効果音「'+x[2]+'」'])];
+function curTitle(l){
+  const un=TITLE_LIST.filter(t=>t[0]<=l);
+  const hit=game.title&&un.find(t=>t[1]===game.title);
+  return hit?hit[1]:un[un.length-1][1];
+}
+const curEffect=()=>EFFECTS.find(e=>e[1]===game.eff&&e[0]<=lvOf(game.xp))||null;
+function burst(big){
+  const e=curEffect();if(!e)return;
+  let wrap=document.getElementById('burst');
+  if(!wrap){wrap=document.createElement('div');wrap.id='burst';document.body.appendChild(wrap)}
+  const n=big?22:5;
+  for(let i=0;i<n;i++){
+    const p=document.createElement('span');
+    p.className='pt';p.textContent=e[3][i%e[3].length];
+    p.style.left=(big?Math.random()*100:35+Math.random()*30)+'vw';
+    p.style.setProperty('--dx',(Math.random()*80-40)+'px');
+    p.style.setProperty('--dur',(big?1.4+Math.random()*0.8:0.9+Math.random()*0.4)+'s');
+    p.style.fontSize=(big?22+Math.random()*18:20+Math.random()*10)+'px';
+    wrap.appendChild(p);
+    setTimeout(()=>p.remove(),2400);
+  }
+}
+let SAC=null;
+function playSnd(ev){
+  const id=game.snd;if(!id||id==='off')return;
+  const d=SND_DEF[id],x=SOUNDS.find(q=>q[1]===id);
+  if(!d||!d[ev]||!x||x[0]>lvOf(game.xp))return;
+  try{
+    if(!SAC){const C=window.AudioContext||window.webkitAudioContext;if(!C)return;SAC=new C()}
+    if(SAC.state==='suspended')SAC.resume();
+    d[ev].forEach((f,i)=>{
+      const t=SAC.currentTime+i*d.n,o=SAC.createOscillator(),g=SAC.createGain();
+      o.type=d.w;o.frequency.value=f;
+      g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(0.18,t+0.01);g.gain.exponentialRampToValueAtTime(0.0001,t+d.n*1.6);
+      o.connect(g);g.connect(SAC.destination);o.start(t);o.stop(t+d.n*1.7);
+    });
+  }catch(e){}
+}
+const celebrate=()=>{burst(true);playSnd('lv')};
+function unlockLabel(){return''}
 const FX=[
  {id:'robot',name:'ロボット',price:60,pitch:0.2,rate:0.8},
  {id:'kid',name:'ちびっこ',price:60,pitch:2,rate:1.1},
@@ -1257,19 +1312,19 @@ function coinAdd(n,why,quiet){
   if(!quiet)toast('+'+n+' コイン'+(why?'（'+why+'）':''),'coin');
 }
 function buyItem(id,price,after){
-  if(game.own[id]){if(after)after();return}
+  if(owned(id)){if(after)after();return}
   if((game.coins||0)<price){toast('コインが足りません','dm');return}
   game.coins-=price;game.own[id]=1;saveGame();
   toast('購入しました！','cb');
   if(after)after();
 }
 function shopView(tab){
-  tab=tab||'theme';
+  tab=tab==='voice'?'voice':'theme';
   let items=[];
   let body='';
   if(tab==='theme'){
     body=`<div class="shop-grid">${THEMES.map(t=>{
-      const own=t.price===0||game.own['th:'+t.id],cur=(game.theme||'def')===t.id;
+      const own=t.price===0||owned('th:'+t.id),cur=(game.theme||'def')===t.id;
       const v=t.v||{bg:'#eef0e8',panel:'#f7f8f3',acc:'#5b7f6a',ink:'#2f3a34'};
       return`<div class="shop-card${cur?' cur':''}"><div class="swatch" style="background:${v.bg};border-color:${v.acc}"><i style="background:${v.panel};border:1px solid ${v.acc}"></i><i style="background:${v.acc}"></i><i style="background:${v.ink}"></i></div><b>${esc(t.name)}</b><button type="button" data-th="${t.id}" class="${own?'':'main'}"${cur?' disabled':''}>${cur?'使用中':own?'つかう':'買う（'+t.price+'）'}</button></div>`;
     }).join('')}</div>`;
@@ -1279,20 +1334,20 @@ function shopView(tab){
     items=[...FX.map(f=>({id:'fx:'+f.id,sel:'fx:'+f.id,name:f.name,desc:'声の高さと速さを変えた加工ボイス',price:f.price})),
            ...novel.map(v=>({id:'v:'+v.voiceURI,sel:v.voiceURI,name:voiceBase(v),desc:'この端末の特殊ボイス',price:80}))];
     body=TTS.ok?`<div class="list">${items.map((it,k)=>{
-      const own=!!game.own[it.id],cur=TTS.voice===it.sel;
+      const own=owned(it.id),cur=TTS.voice===it.sel;
       return`<div><div style="flex:1"><b>${esc(it.name)}</b><br><span>${esc(it.desc)}</span></div><div class="shop-act"><button type="button" data-pv="${k}">試し聞き</button><button type="button" data-vb="${k}" class="${own?'':'main'}"${cur?' disabled':''}>${cur?'使用中':own?'つかう':'買う（'+it.price+'）'}</button></div></div>`;
     }).join('')}</div>${novel.length?'':'<p style="color:var(--sub);font-size:15px">この端末には端末の特殊ボイスがありません。加工ボイスは使えます。</p>'}<p style="color:var(--sub);font-size:14px">使う声は、ホームの「音声設定」の「声」でも切り替えられます。</p>`:'<p class="msg bad">この端末は音声に対応していません。</p>';
   }
   app.innerHTML=`<div class="head"><span>ショップ　コイン <b>${game.coins||0}</b></span><button onclick="home()">戻る</button></div>
   <div class="shop-tabs"><button type="button" id="stheme" class="${tab==='theme'?'cur':''}">背景テーマ</button><button type="button" id="svoice" class="${tab==='voice'?'cur':''}">特殊な声</button></div>
-  <p style="color:var(--sub);font-size:14px;margin:0 0 10px">コインは、正解・コンボ・クリア・レベルアップ・実績・模擬テストなどで貯まります。</p>
+  <p style="color:var(--sub);font-size:14px;margin:0 0 10px">コインで買います。コインは、正解・コンボ・クリア・レベルアップ・実績・模擬テストなどで貯まります。</p>
   ${body}`;
   document.getElementById('stheme').onclick=()=>shopView('theme');
   document.getElementById('svoice').onclick=()=>shopView('voice');
   app.querySelectorAll('[data-th]').forEach(b=>b.onclick=()=>{
     const t=THEMES.find(x=>x.id===b.dataset.th);if(!t)return;
     const use=()=>{game.theme=t.id;saveGame();applyTheme();shopView('theme')};
-    if(t.price===0||game.own['th:'+t.id])use();else buyItem('th:'+t.id,t.price,use);
+    if(t.price===0||owned('th:'+t.id))use();else buyItem('th:'+t.id,t.price,use);
   });
   app.querySelectorAll('[data-pv]').forEach(b=>b.onclick=()=>{
     const it=items[+b.dataset.pv];if(!it)return;
@@ -1301,7 +1356,57 @@ function shopView(tab){
   app.querySelectorAll('[data-vb]').forEach(b=>b.onclick=()=>{
     const it=items[+b.dataset.vb];if(!it)return;
     const use=()=>{TTS.voice=it.sel;ttsSave();toast('「'+it.name+'」を使います');shopView('voice')};
-    if(game.own[it.id])use();else buyItem(it.id,it.price,use);
+    if(owned(it.id))use();else buyItem(it.id,it.price,use);
+  });
+}
+
+/* ===== レベル報酬(アバター・称号・演出・効果音) ===== */
+function lvView(tab){
+  tab=['avatar','title','eff','snd'].includes(tab)?tab:'avatar';
+  const lv=lvOf(game.xp);
+  const tabs=[['avatar','アバター'],['title','称号'],['eff','演出'],['snd','効果音']];
+  let body='';
+  if(tab==='avatar'){
+    body=`<div class="shop-grid" style="grid-template-columns:repeat(4,1fr)">${AVATARS.map(([need,em])=>{
+      const ok=lv>=need,cur=(game.avatar||'🌱')===em;
+      return`<div class="shop-card${cur?' cur':''}" style="align-items:center"><div style="font-size:40px;line-height:1.2">${ok?em:'🔒'}</div><span class="lvsub">${ok?'':'Lv.'+need}</span><button type="button" data-av="${em}"${ok&&!cur?'':' disabled'}>${cur?'使用中':ok?'つかう':'未解放'}</button></div>`;
+    }).join('')}</div>`;
+  }else if(tab==='title'){
+    const cur=curTitle(lv);
+    body=`<div class="list">${TITLE_LIST.map(([need,name])=>{
+      const ok=lv>=need,isCur=cur===name;
+      return`<div><div style="flex:1"><b>${esc(name)}</b><br><span>${ok?'':'Lv.'+need+' で解放'}</span></div><div class="shop-act"><button type="button" data-ti="${esc(name)}"${ok&&!isCur?'':' disabled'}>${isCur?'使用中':ok?'つかう':'未解放'}</button></div></div>`;
+    }).join('')}</div><div class="row"><button type="button" id="tiauto">いちばん新しい称号にする</button></div>`;
+  }else if(tab==='eff'){
+    const cur=curEffect();
+    const rows=[[0,'none','なし',[]],...EFFECTS];
+    body=`<p style="color:var(--sub);font-size:14px;margin:0 0 8px">正解・コンボ・クリアのときに画面に降ってくる演出です。</p><div class="list">${rows.map(([need,id,name,em])=>{
+      const ok=lv>=need,isCur=(id==='none'&&!cur)||(cur&&cur[1]===id);
+      return`<div><div style="flex:1"><b>${esc(name)}</b> ${em.join('')}<br><span>${ok?'':'Lv.'+need+' で解放'}</span></div><div class="shop-act">${id!=='none'&&ok?`<button type="button" data-etry="${id}">ためす</button>`:''}<button type="button" data-ef="${id}"${ok&&!isCur?'':' disabled'}>${isCur?'使用中':ok?'つかう':'未解放'}</button></div></div>`;
+    }).join('')}</div>`;
+  }else{
+    const cur=SOUNDS.find(x=>x[1]===game.snd&&x[0]<=lv);
+    const rows=[[0,'off','なし'],...SOUNDS];
+    body=`<p style="color:var(--sub);font-size:14px;margin:0 0 8px">正解・不正解・コンボ・レベルアップの効果音です。端末のマナーモードや音量の影響を受けます。</p><div class="list">${rows.map(([need,id,name])=>{
+      const ok=lv>=need,isCur=(id==='off'&&!cur)||(cur&&cur[1]===id);
+      return`<div><div style="flex:1"><b>${esc(name)}</b><br><span>${ok?'':'Lv.'+need+' で解放'}</span></div><div class="shop-act">${id!=='off'&&ok?`<button type="button" data-stry="${id}">ためす</button>`:''}<button type="button" data-sn="${id}"${ok&&!isCur?'':' disabled'}>${isCur?'使用中':ok?'つかう':'未解放'}</button></div></div>`;
+    }).join('')}</div>`;
+  }
+  const nx=nextUnlock(lv);
+  app.innerHTML=`<div class="head"><span>レベル報酬　Lv.${lv}</span><button onclick="home()">戻る</button></div>
+  <div class="shop-tabs">${tabs.map(([k,n])=>`<button type="button" data-tab="${k}" class="${k===tab?'cur':''}">${n}</button>`).join('')}</div>
+  <p style="color:var(--sub);font-size:14px;margin:0 0 10px">レベルが上がると解放されます。${nx?'次の解放: Lv.'+nx[0]+' '+esc(nx[1]):'すべて解放済みです。'}</p>
+  ${body}`;
+  app.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>lvView(b.dataset.tab));
+  app.querySelectorAll('[data-av]').forEach(b=>b.onclick=()=>{game.avatar=b.dataset.av;saveGame();lvView('avatar')});
+  app.querySelectorAll('[data-ti]').forEach(b=>b.onclick=()=>{game.title=b.dataset.ti;saveGame();lvView('title')});
+  const ta=document.getElementById('tiauto');if(ta)ta.onclick=()=>{game.title='';saveGame();lvView('title')};
+  app.querySelectorAll('[data-ef]').forEach(b=>b.onclick=()=>{game.eff=b.dataset.ef;saveGame();lvView('eff')});
+  app.querySelectorAll('[data-etry]').forEach(b=>b.onclick=()=>{const old=game.eff;game.eff=b.dataset.etry;burst(true);game.eff=old});
+  app.querySelectorAll('[data-sn]').forEach(b=>b.onclick=()=>{game.snd=b.dataset.sn;saveGame();lvView('snd')});
+  app.querySelectorAll('[data-stry]').forEach(b=>b.onclick=()=>{
+    const old=game.snd;game.snd=b.dataset.stry;playSnd('ok');
+    setTimeout(()=>{game.snd=b.dataset.stry;playSnd('cb');game.snd=old},350);game.snd=old;
   });
 }
 
@@ -1377,6 +1482,7 @@ function home(){
   <select id="tl"><option value="0">なし</option><option value="30">30秒</option><option value="60">1分</option><option value="120">2分</option><option value="300">5分</option></select>
   <div class="grid">${Object.entries(TEST_MODES).map(([k,v])=>`<button class="main" data-m="${k}">${v}</button>`).join('')}</div>
   <button class="sub-main" data-m="ls">単語一覧・流し見</button>
+  <button class="sub-main" id="lvbtn">レベル報酬（アバター・称号・演出・効果音）</button>
   <button class="sub-main" id="shopbtn">ショップ（背景・特殊な声）</button>
   <button class="sub-main" id="exbtn">模擬テスト（マークシート）</button>
   <button class="sub-main" id="stbtn">学習記録</button>
@@ -1409,6 +1515,7 @@ function home(){
   document.getElementById('rv').onclick=review;
   document.getElementById('stbtn').onclick=statsView;
   document.getElementById('shopbtn').onclick=()=>shopView();
+  document.getElementById('lvbtn').onclick=()=>lvView();
   const er=document.getElementById('exResume');if(er)er.onclick=()=>{if(exLoad())examRun()};
   document.getElementById('exbtn').onclick=()=>{
     let from=Math.max(1,parseInt(rf.value,10)||1),to=Math.min(maxId,parseInt(rt.value,10)||100);
@@ -1435,13 +1542,7 @@ function start(mode,pool,dir,shuf,fromWrong,initPos='all'){
   S={mode,list:ordered,i:0,ok:0,wrong:[],dir,fromWrong,shuf,initPos,pool:[...pool]};
   stopTA();COMBO=0;
   const limit=TIMED.has(mode)?(last.tl||0):0;
-  const pk=perks();
-  S.charm=pk.charm;
-  if(limit){S.base=limit;S.limit=limit+pk.time;S.tStart=Date.now();S.tEnd=S.tStart+S.limit*1000;taTimer=setInterval(taTick,200)}
-  {const parts=[];
-   if(pk.charm>0&&mode!=='ls'&&mode!=='pr')parts.push('お守り×'+pk.charm);
-   if(limit&&pk.time>0)parts.push('時間+'+pk.time+'秒');
-   if(parts.length)toast('レベル特典: '+parts.join('・'),'lv')}
+  if(limit){S.limit=limit;S.tStart=Date.now();S.tEnd=S.tStart+limit*1000;taTimer=setInterval(taTick,200)}
   run();
 }
 const run=()=>({fc,qz,ty,mt,ls,lc,lt,fb,hg,bt,pr})[S.mode]();
@@ -1451,7 +1552,6 @@ function head(){
 }
 function mark(w,ok){
   game.seen[w.id]=Date.now();
-  if(!ok&&S.charm>0){S.charm--;toast('お守り発動！ミスを帳消し（残り'+S.charm+'個）','lv');return true}
   srsMark(w.id,ok);statAdd(ok);onAnswer(ok);
   if(ok){S.ok++;if(S.fromWrong){delete store[w.id];save()}}
   else{if(!S.wrong.includes(w.id))S.wrong.push(w.id);store[w.id]=(store[w.id]||0)+1;save()}
@@ -1695,7 +1795,7 @@ function done(){
   document.onkeydown=null;
   if(S.mode==='pr')return donePr();
   stopTA();if(S.limit)return doneTimed(false);
-  coinAdd(5+(S.list.length&&!S.wrong.length?10:0),'クリア');
+  coinAdd(5+(S.list.length&&!S.wrong.length?10:0),'クリア');celebrate();
   const w=S.wrong.map(i=>byId[i]);
   app.innerHTML=`<h1>おつかれさまでした</h1><div class="score">${S.ok} / ${S.list.length}</div>
   ${w.length?`<h2>間違えた問題(${w.length}語・保存済み)</h2><div class="list">${w.map(x=>`<div><div style="flex:1"><b>${esc(x.en)}</b>${spk(x.en)} <span>${esc(x.ja)}</span>${nt(x)}</div></div>`).join('')}</div><div class="row"><button class="main" id="rt">間違えた問題だけもう一度</button></div>`:'<p style="text-align:center">全問正解です。</p>'}
