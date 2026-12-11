@@ -205,6 +205,19 @@ button.spkL.rec.on{background:var(--badbg)}
   .sheet{position:sticky;top:8px;max-height:calc(100vh - 150px);overflow:auto}
   .sheet-body{columns:1}
 }
+
+.tst.coin{background:#c9a227;color:#222}
+.shop-tabs{display:flex;gap:8px;margin:8px 0}
+.shop-tabs button{flex:1;min-height:48px;font-size:17px}
+.shop-tabs button.cur{background:var(--acc);color:var(--bg)}
+.shop-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.shop-card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:8px}
+.shop-card.cur{border-color:var(--acc);box-shadow:0 0 0 2px var(--accbg)}
+.swatch{display:flex;gap:6px;align-items:center;justify-content:center;height:54px;border-radius:10px;border:2px solid}
+.swatch i{display:block;width:22px;height:22px;border-radius:50%}
+.shop-card button{min-height:46px;font-size:16px}
+.shop-act{display:flex;gap:8px;flex-shrink:0}
+.shop-act button{width:auto;min-height:44px;padding:6px 14px;font-size:15px}
 </style></head><body><main id="app"></main>
 <script src="data.js"></script>
 <script src="data2.js"></script>
@@ -476,7 +489,7 @@ const enVoices=()=>{
   return speechSynthesis.getVoices().filter(v=>{
     const l=v.lang.replace('_','-');
     if(!VOICE_REGIONS.some(r=>r[0]===l))return false;
-    if(VOICE_NOVELTY.has(voiceBase(v)))return false;
+    if(VOICE_NOVELTY.has(voiceBase(v))&&!game.own['v:'+v.voiceURI])return false;
     const k=l+'|'+voiceBase(v)+'|'+voiceHQ(v);
     if(seen.has(k))return false;seen.add(k);return true;
   }).sort((a,b)=>(voiceHQ(b)-voiceHQ(a))||voiceBase(a).localeCompare(voiceBase(b)));
@@ -496,9 +509,11 @@ function speak(text,rate,kana,onend){
     const jv=vs.find(v=>/kyoko/i.test(v.name)&&/^ja/i.test(v.lang))||vs.find(v=>/^ja/i.test(v.lang));
     u.lang='ja-JP';if(jv)u.voice=jv;
   }else{
+    const vsel=TTS_OVR!==null?TTS_OVR:TTS.voice;
     u.lang='en-US';
-    if(TTS.voice.indexOf('lang:')===0)u.lang=TTS.voice.slice(5);
-    else if(TTS.voice){const v=vs.find(x=>x.voiceURI===TTS.voice);if(v){u.voice=v;u.lang=v.lang}}
+    if(vsel.indexOf('lang:')===0)u.lang=vsel.slice(5);
+    else if(vsel.indexOf('fx:')===0){const fx=FX.find(f=>f.id===vsel.slice(3));if(fx){u.pitch=fx.pitch;u.rate=Math.min(2,Math.max(0.1,u.rate*fx.rate));if(fx.vol)u.volume=fx.vol}}
+    else if(vsel){const v=vs.find(x=>x.voiceURI===vsel);if(v){u.voice=v;u.lang=v.lang}}
   }
   clearTimeout(ttsTimer);
   const go=()=>{try{synth.resume()}catch(e){}synth.speak(u)};
@@ -537,9 +552,12 @@ function fillVoices(){
   const vs=enVoices();
   let h='<option value="">おまかせ（米国英語）</option><option value="lang:en-GB">おまかせ（英国英語）</option>';
   for(const [code,label] of VOICE_REGIONS){
-    const g=vs.filter(v=>v.lang.replace('_','-')===code);
+    const g=vs.filter(v=>v.lang.replace('_','-')===code&&!VOICE_NOVELTY.has(voiceBase(v)));
     if(g.length)h+=`<optgroup label="${label}の声">${g.map(v=>`<option value="${esc(v.voiceURI)}">${esc(voiceBase(v))}${voiceHQ(v)?'（高品質）':''}</option>`).join('')}</optgroup>`;
   }
+  const sp=vs.filter(v=>VOICE_NOVELTY.has(voiceBase(v)));
+  const fxo=FX.filter(f=>game.own['fx:'+f.id]);
+  if(sp.length||fxo.length)h+=`<optgroup label="特殊な声（ショップで解放）">${fxo.map(f=>`<option value="fx:${f.id}">${esc(f.name)}</option>`).join('')}${sp.map(v=>`<option value="${esc(v.voiceURI)}">${esc(voiceBase(v))}</option>`).join('')}</optgroup>`;
   sel.innerHTML=h;
   sel.value=TTS.voice;
 }
@@ -570,6 +588,8 @@ function loadProgress(id){
   try{stats=JSON.parse(localStorage.getItem('vocab-stats-'+id)||'{}')||{}}catch(e){stats={}}
   try{game=Object.assign({xp:0,ach:{},bt:0,hm:0,bestCombo:0},JSON.parse(localStorage.getItem('vocab-game-'+id)||'{}'))}catch(e){game={xp:0,ach:{},bt:0,hm:0,bestCombo:0}}
   if(!game.seen)game.seen={};
+  game.own=game.own||{};game.coins=game.coins||0;game.theme=game.theme||'def';
+  applyTheme();
 }
 const saveSrs=()=>{try{localStorage.setItem('vocab-srs-'+BOOK_ID,JSON.stringify(srs))}catch(e){}};
 const saveStats=()=>{try{localStorage.setItem('vocab-stats-'+BOOK_ID,JSON.stringify(stats))}catch(e){}};
@@ -691,6 +711,7 @@ function doneTimed(timeup){
   let best=0;try{best=parseInt(localStorage.getItem(key)||'0',10)||0}catch(e){}
   const rec=S.ok>best;
   if(rec){try{localStorage.setItem(key,String(S.ok))}catch(e){}}
+  coinAdd(5+Math.floor(S.ok/2)+(rec?10:0),timeup?'タイムアップ':'クリア');
   const w=S.wrong.map(i=>byId[i]).filter(Boolean);
   const bl=S.base||S.limit;const label=(bl>=60&&bl%60===0?(bl/60)+'分':bl+'秒')+(S.limit>bl?'＋特典'+(S.limit-bl)+'秒':'');
   app.innerHTML=`<h1>${timeup?'タイムアップ！':'全問終了！'}</h1><div class="score">${S.ok} 問正解</div>
@@ -793,7 +814,7 @@ function pr(){
       const alts=Array.from(ev.results[0]).map(a=>a.transcript);
       const t=normSp(speakText(w.en)),tj=t.replace(/ /g,'');
       const ok=alts.some(a=>{const n=normSp(a);return n===t||n.replace(/ /g,'')===tj});
-      if(ok){if(S.prRes[w.id]!=='ok'){xpAdd(15);achCheck()}S.prRes[w.id]='ok'}else if(S.prRes[w.id]!=='ok')S.prRes[w.id]='ng';
+      if(ok){if(S.prRes[w.id]!=='ok'){xpAdd(15);coinAdd(5,'発音チェック合格');achCheck()}S.prRes[w.id]='ok'}else if(S.prRes[w.id]!=='ok')S.prRes[w.id]='ng';
       m.innerHTML=`<div class="msg ${ok?'':'bad'}">${ok?'合格！':'もう一度'}　聞き取られた言葉: <b>${esc(alts[0]||'')}</b></div>`;
     };
     r.onerror=ev=>{
@@ -834,7 +855,7 @@ const TITLES=['はじめの一歩','見習い','単語集め','ことばの旅�
 const titleOf=l=>TITLES[Math.min(TITLES.length-1,Math.floor((l-1)/3))];
 function xpAdd(n){
   const b=lvOf(game.xp);game.xp+=n;const a=lvOf(game.xp);
-  if(a>b)toast('LEVEL UP!  Lv.'+a+'　'+titleOf(a),'lv');
+  if(a>b){let c=0;for(let l=b+1;l<=a;l++)c+=30+10*l;game.coins=(game.coins||0)+c;toast('LEVEL UP!  Lv.'+a+'　'+titleOf(a),'lv');toast('+'+c+' コイン','coin')}
   saveGame();
 }
 function perks(l){
@@ -845,13 +866,14 @@ function lvHtml(){
   const l=lvOf(game.xp),lo=(l-1)*(l-1)*40,hi=l*l*40,p=Math.round((game.xp-lo)/(hi-lo)*100);
   const k=perks(l);let nx=0;
   for(let x=l+1;x<l+40;x++){if(JSON.stringify(perks(x))!==JSON.stringify(k)){nx=x;break}}
-  return`<div class="lvbox"><div><b>Lv.${l}</b>　${esc(titleOf(l))}</div><div class="lvbar"><i style="width:${p}%"></i></div><div class="lvsub">次のレベルまで ${hi-game.xp} XP</div><div class="lvsub" style="margin-top:6px">レベル特典（全モード共通）: 制限時間 +${k.time}秒 ／ お守り ${k.charm}個（各プレイでミスを帳消し）／ バトル 攻撃+${k.atk}・ハート+${k.heart} ／ ハングマン ライフ+${k.life}${nx?'<br>次の強化は Lv.'+nx:''}</div></div>`;
+  return`<div class="lvbox"><div><b>Lv.${l}</b>　${esc(titleOf(l))}<span style="float:right">コイン <b>${game.coins||0}</b></span></div><div class="lvbar"><i style="width:${p}%"></i></div><div class="lvsub">次のレベルまで ${hi-game.xp} XP</div><div class="lvsub" style="margin-top:6px">レベル特典（全モード共通）: 制限時間 +${k.time}秒 ／ お守り ${k.charm}個（各プレイでミスを帳消し）／ バトル 攻撃+${k.atk}・ハート+${k.heart} ／ ハングマン ライフ+${k.life}${nx?'<br>次の強化は Lv.'+nx:''}</div></div>`;
 }
 function onAnswer(ok){
   if(ok){
     COMBO++;if(COMBO>game.bestCombo)game.bestCombo=COMBO;
+    game.coins=(game.coins||0)+1;
+    if([3,5,10,15,20,30,50].includes(COMBO)){toast(COMBO+' COMBO!　+'+COMBO+' コイン','cb');game.coins+=COMBO}
     xpAdd(10+Math.min(COMBO-1,10));
-    if([3,5,10,15,20,30,50].includes(COMBO))toast(COMBO+' COMBO!','cb');
   }else{COMBO=0;xpAdd(2)}
   achCheck();
 }
@@ -887,7 +909,7 @@ function achCtx(){
 function achCheck(){
   const c=achCtx();let ch=false;
   for(const [id,name,desc,f] of ACH){
-    if(!game.ach[id]&&f(c)){game.ach[id]=Date.now();ch=true;toast('実績解除: '+name,'ach')}
+    if(!game.ach[id]&&f(c)){game.ach[id]=Date.now();game.coins=(game.coins||0)+25;ch=true;toast('実績解除: '+name+'（+25コイン）','ach')}
   }
   if(ch)saveGame();
 }
@@ -914,7 +936,7 @@ function hg(){
     if(fin)return;fin=true;
     keys.forEach(b=>{b.disabled=true});hint.hidden=true;
     draw(!ok);mark(w,ok);
-    if(ok){game.hm=(game.hm||0)+1;saveGame();achCheck()}
+    if(ok){game.hm=(game.hm||0)+1;coinAdd(3,'',true);saveGame();achCheck()}
     document.getElementById('m').innerHTML=`<div class="msg ${ok?'':'bad'}">${ok?'クリア！':'ゲームオーバー'}　<b>${esc(w.en)}</b>${spk(w.en)}</div>${ansNt(w)}<div class="row"><button class="main" id="nx">次へ</button></div>`;
     document.getElementById('nx').onclick=()=>{S.i++;hg()};
     if(TTS.ok)speak(w.en);
@@ -968,7 +990,7 @@ function bt(){
       if(S!==SS||S.over)return;
       if(S.hearts<=0)return btEnd(false);
       if(S.mhp<=0){
-        S.kills++;game.bt=(game.bt||0)+1;xpAdd(30);saveGame();achCheck();
+        S.kills++;game.bt=(game.bt||0)+1;xpAdd(30);coinAdd(10,'撃破');saveGame();achCheck();
         toast('モンスターを倒した！','cb');
         S.stage++;S.mmax+=2;S.mhp=S.mmax;S.hearts=Math.min(S.hmax,S.hearts+1);
       }
@@ -978,6 +1000,7 @@ function bt(){
 }
 function btEnd(win){
   document.onkeydown=null;stopTA();
+  if(win)coinAdd(20,'全問クリア');
   const w=S.wrong.map(i=>byId[i]).filter(Boolean);
   app.innerHTML=`<h1>${win?'全問クリア！':'ゲームオーバー'}</h1><div class="score">${S.kills} 体撃破</div>
   <p style="text-align:center;color:var(--sub);margin-top:-8px">到達 Stage ${S.stage}　正解 ${S.ok}問</p>
@@ -1164,6 +1187,7 @@ function examSubmit(auto){
   try{localStorage.removeItem(exKey())}catch(e){}
   game.ex=(game.ex||0)+1;if(R.pass)game.exPass=(game.exPass||0)+1;if(c===R.n)game.exFull=(game.exFull||0)+1;
   xpAdd(c*5+(R.pass?50:0)+(c===R.n?50:0));
+  coinAdd(c+(R.pass?30:0)+(c===R.n?50:0),'模擬テスト');
   achCheck();
   EX=null;
   examResult(R);
@@ -1200,6 +1224,85 @@ function examResult(R){
   if(wrong.length)g('exrv').onclick=()=>{last.tl=0;start('qz',wrong.map(id=>byId[id]),'ej',true,false)};
   g('exnew').onclick=()=>examSetup();
   g('exhome').onclick=home;
+}
+
+/* ===== コインとショップ ===== */
+let TTS_OVR=null;
+const FX=[
+ {id:'robot',name:'ロボット',price:60,pitch:0.2,rate:0.8},
+ {id:'kid',name:'ちびっこ',price:60,pitch:2,rate:1.1},
+ {id:'oji',name:'おじさん',price:60,pitch:0.4,rate:0.85},
+ {id:'whisper',name:'ひそひそ',price:80,pitch:1.1,rate:0.9,vol:0.35},
+ {id:'hero',name:'ヒーロー',price:100,pitch:0.65,rate:1.05},
+ {id:'alien',name:'宇宙人',price:120,pitch:2,rate:0.55}
+];
+const THEMES=[
+ {id:'def',name:'標準（端末に合わせる）',price:0,v:null},
+ {id:'sakura',name:'さくら',price:100,v:{bg:'#fbeff1',panel:'#fff8f9',ink:'#4a2f36',sub:'#8a6a72',line:'#ead3d8',acc:'#c2607a',accbg:'#f6dde3',bad:'#b0634f',badbg:'#f2e1dc'}},
+ {id:'sky',name:'そら',price:100,v:{bg:'#e8f1f8',panel:'#f5fafd',ink:'#243649',sub:'#62798e',line:'#cbdbe8',acc:'#3a78b5',accbg:'#d6e6f4',bad:'#b0634f',badbg:'#f2e1dc'}},
+ {id:'sunset',name:'ゆうやけ',price:120,v:{bg:'#fbeee0',panel:'#fff8f0',ink:'#43301f',sub:'#8a7058',line:'#ecd6bf',acc:'#d0702d',accbg:'#f8dfc6',bad:'#b04a4a',badbg:'#f3dcdc'}},
+ {id:'lavender',name:'ラベンダー',price:150,v:{bg:'#efeaf7',panel:'#f8f5fd',ink:'#342a4a',sub:'#77709a',line:'#d9d0ec',acc:'#7a5fbf',accbg:'#e3dbf4',bad:'#b0634f',badbg:'#f2e1dc'}},
+ {id:'midnight',name:'ミッドナイト',price:200,v:{bg:'#12161f',panel:'#1b212d',ink:'#e6eaf2',sub:'#8e99ad',line:'#2c3547',acc:'#7aa7ff',accbg:'#26324d',bad:'#ff9a8a',badbg:'#43302c'}},
+ {id:'forest',name:'フォレスト',price:200,v:{bg:'#141f1a',panel:'#1c2a23',ink:'#dfeae2',sub:'#93a89b',line:'#2f4338',acc:'#7fd1a0',accbg:'#25402f',bad:'#e09882',badbg:'#44302a'}},
+ {id:'gold',name:'ゴールド',price:250,v:{bg:'#f6f0dc',panel:'#fcf8ea',ink:'#3e3517',sub:'#857a55',line:'#e4d9b2',acc:'#b8891b',accbg:'#f0e3b8',bad:'#b0634f',badbg:'#f2e1dc'}}
+];
+function applyTheme(){
+  const t=THEMES.find(x=>x.id===game.theme)||THEMES[0];
+  const st=document.documentElement.style;
+  ['bg','panel','ink','sub','line','acc','accbg','bad','badbg'].forEach(k=>{if(t.v)st.setProperty('--'+k,t.v[k]);else st.removeProperty('--'+k)});
+}
+function coinAdd(n,why,quiet){
+  if(!(n>0))return;
+  game.coins=(game.coins||0)+n;saveGame();
+  if(!quiet)toast('+'+n+' コイン'+(why?'（'+why+'）':''),'coin');
+}
+function buyItem(id,price,after){
+  if(game.own[id]){if(after)after();return}
+  if((game.coins||0)<price){toast('コインが足りません','dm');return}
+  game.coins-=price;game.own[id]=1;saveGame();
+  toast('購入しました！','cb');
+  if(after)after();
+}
+function shopView(tab){
+  tab=tab||'theme';
+  let items=[];
+  let body='';
+  if(tab==='theme'){
+    body=`<div class="shop-grid">${THEMES.map(t=>{
+      const own=t.price===0||game.own['th:'+t.id],cur=(game.theme||'def')===t.id;
+      const v=t.v||{bg:'#eef0e8',panel:'#f7f8f3',acc:'#5b7f6a',ink:'#2f3a34'};
+      return`<div class="shop-card${cur?' cur':''}"><div class="swatch" style="background:${v.bg};border-color:${v.acc}"><i style="background:${v.panel};border:1px solid ${v.acc}"></i><i style="background:${v.acc}"></i><i style="background:${v.ink}"></i></div><b>${esc(t.name)}</b><button type="button" data-th="${t.id}" class="${own?'':'main'}"${cur?' disabled':''}>${cur?'使用中':own?'つかう':'買う（'+t.price+'）'}</button></div>`;
+    }).join('')}</div>`;
+  }else{
+    const novel=[],seenN=new Set();
+    if(TTS.ok)speechSynthesis.getVoices().forEach(v=>{const b=voiceBase(v);if(/^en/i.test(v.lang)&&VOICE_NOVELTY.has(b)&&!seenN.has(b)){seenN.add(b);novel.push(v)}});
+    items=[...FX.map(f=>({id:'fx:'+f.id,sel:'fx:'+f.id,name:f.name,desc:'声の高さと速さを変えた加工ボイス',price:f.price})),
+           ...novel.map(v=>({id:'v:'+v.voiceURI,sel:v.voiceURI,name:voiceBase(v),desc:'この端末の特殊ボイス',price:80}))];
+    body=TTS.ok?`<div class="list">${items.map((it,k)=>{
+      const own=!!game.own[it.id],cur=TTS.voice===it.sel;
+      return`<div><div style="flex:1"><b>${esc(it.name)}</b><br><span>${esc(it.desc)}</span></div><div class="shop-act"><button type="button" data-pv="${k}">試し聞き</button><button type="button" data-vb="${k}" class="${own?'':'main'}"${cur?' disabled':''}>${cur?'使用中':own?'つかう':'買う（'+it.price+'）'}</button></div></div>`;
+    }).join('')}</div>${novel.length?'':'<p style="color:var(--sub);font-size:15px">この端末には端末の特殊ボイスがありません。加工ボイスは使えます。</p>'}<p style="color:var(--sub);font-size:14px">使う声は、ホームの「音声設定」の「声」でも切り替えられます。</p>`:'<p class="msg bad">この端末は音声に対応していません。</p>';
+  }
+  app.innerHTML=`<div class="head"><span>ショップ　コイン <b>${game.coins||0}</b></span><button onclick="home()">戻る</button></div>
+  <div class="shop-tabs"><button type="button" id="stheme" class="${tab==='theme'?'cur':''}">背景テーマ</button><button type="button" id="svoice" class="${tab==='voice'?'cur':''}">特殊な声</button></div>
+  <p style="color:var(--sub);font-size:14px;margin:0 0 10px">コインは、正解・コンボ・クリア・レベルアップ・実績・模擬テストなどで貯まります。</p>
+  ${body}`;
+  document.getElementById('stheme').onclick=()=>shopView('theme');
+  document.getElementById('svoice').onclick=()=>shopView('voice');
+  app.querySelectorAll('[data-th]').forEach(b=>b.onclick=()=>{
+    const t=THEMES.find(x=>x.id===b.dataset.th);if(!t)return;
+    const use=()=>{game.theme=t.id;saveGame();applyTheme();shopView('theme')};
+    if(t.price===0||game.own['th:'+t.id])use();else buyItem('th:'+t.id,t.price,use);
+  });
+  app.querySelectorAll('[data-pv]').forEach(b=>b.onclick=()=>{
+    const it=items[+b.dataset.pv];if(!it)return;
+    TTS_OVR=it.sel;speak('Hello! This is my new voice.');TTS_OVR=null;
+  });
+  app.querySelectorAll('[data-vb]').forEach(b=>b.onclick=()=>{
+    const it=items[+b.dataset.vb];if(!it)return;
+    const use=()=>{TTS.voice=it.sel;ttsSave();toast('「'+it.name+'」を使います');shopView('voice')};
+    if(game.own[it.id])use();else buyItem(it.id,it.price,use);
+  });
 }
 
 let S={},last={rng:'',pos:'all',dir:'ej',from:1,to:100};
@@ -1274,6 +1377,7 @@ function home(){
   <select id="tl"><option value="0">なし</option><option value="30">30秒</option><option value="60">1分</option><option value="120">2分</option><option value="300">5分</option></select>
   <div class="grid">${Object.entries(TEST_MODES).map(([k,v])=>`<button class="main" data-m="${k}">${v}</button>`).join('')}</div>
   <button class="sub-main" data-m="ls">単語一覧・流し見</button>
+  <button class="sub-main" id="shopbtn">ショップ（背景・特殊な声）</button>
   <button class="sub-main" id="exbtn">模擬テスト（マークシート）</button>
   <button class="sub-main" id="stbtn">学習記録</button>
   <h2>間違えた問題</h2><button id="rv">一覧を見る(${n}語)</button>${ttsSettingsHtml()}`;
@@ -1304,6 +1408,7 @@ function home(){
     start(b.dataset.m,pool,d.value,!isList,r.value==='wrong',pSel.value)});
   document.getElementById('rv').onclick=review;
   document.getElementById('stbtn').onclick=statsView;
+  document.getElementById('shopbtn').onclick=()=>shopView();
   const er=document.getElementById('exResume');if(er)er.onclick=()=>{if(exLoad())examRun()};
   document.getElementById('exbtn').onclick=()=>{
     let from=Math.max(1,parseInt(rf.value,10)||1),to=Math.min(maxId,parseInt(rt.value,10)||100);
@@ -1590,6 +1695,7 @@ function done(){
   document.onkeydown=null;
   if(S.mode==='pr')return donePr();
   stopTA();if(S.limit)return doneTimed(false);
+  coinAdd(5+(S.list.length&&!S.wrong.length?10:0),'クリア');
   const w=S.wrong.map(i=>byId[i]);
   app.innerHTML=`<h1>おつかれさまでした</h1><div class="score">${S.ok} / ${S.list.length}</div>
   ${w.length?`<h2>間違えた問題(${w.length}語・保存済み)</h2><div class="list">${w.map(x=>`<div><div style="flex:1"><b>${esc(x.en)}</b>${spk(x.en)} <span>${esc(x.ja)}</span>${nt(x)}</div></div>`).join('')}</div><div class="row"><button class="main" id="rt">間違えた問題だけもう一度</button></div>`:'<p style="text-align:center">全問正解です。</p>'}
