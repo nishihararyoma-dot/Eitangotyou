@@ -1,8 +1,18 @@
-const CACHE = 'vocab-v5';
-const ASSETS = ['./', './index.html', './data.js', './data2.js', './manifest.json', './icon.png'];
+const CACHE = 'vocab-v6';
+const ASSETS = [
+  './', './index.html', './style.css',
+  './core.js', './tts.js', './progress.js', './modes_extra.js', './levels.js',
+  './games.js', './exam.js', './shop.js', './app.js',
+  './data.js', './data2.js', './manifest.json', './icon.png'
+];
 
+// 1つでも見つからないファイルがあっても、残りは保存する
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));
+  e.waitUntil(
+    caches.open(CACHE)
+      .then(c => Promise.all(ASSETS.map(a => c.add(a).catch(() => {}))))
+      .then(() => self.skipWaiting())
+  );
 });
 
 self.addEventListener('activate', e => {
@@ -12,7 +22,7 @@ self.addEventListener('activate', e => {
   );
 });
 
-// 常に最新を取りに行く(ブラウザの一時キャッシュも使わない)。オフラインのときだけ保存済みを使う
+// 常に最新を取りに行く。オフラインのときだけ保存済みを使う
 self.addEventListener('fetch', e => {
   e.respondWith(
     fetch(e.request, { cache: 'no-store' }).then(res => {
