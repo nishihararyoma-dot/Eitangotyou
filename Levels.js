@@ -29,6 +29,7 @@ function onAnswer(ok){
     const ms=[3,5,10,15,20,30,50].includes(COMBO);
     if(ms){toast(COMBO+' COMBO!　+'+COMBO+' コイン','cb');game.coins+=COMBO}
     playSnd(ms?'cb':'ok');burst(ms);
+    petGain(2);
     xpAdd(10+Math.min(COMBO-1,10));
   }else{COMBO=0;playSnd('ng');xpAdd(2)}
   achCheck();
@@ -52,7 +53,16 @@ const ACH=[
  ['hm5','ハングマン5回','ハングマンを5回クリア',c=>(game.hm||0)>=5],
  ['ex1','模擬テスト初挑戦','模擬テストを提出する',c=>(game.ex||0)>=1],
  ['expass','模擬テスト合格','模擬テストで合格する',c=>(game.exPass||0)>=1],
- ['exfull','満点！','模擬テストで満点を取る',c=>(game.exFull||0)>=1]
+ ['exfull','満点！','模擬テストで満点を取る',c=>(game.exFull||0)>=1],
+ ['pet1','はじめてのペット','ペットを手に入れる',c=>Object.keys(PS().own).length>=1],
+ ['pet5','ペット5匹','ペットを5匹集める',c=>Object.keys(PS().own).length>=5],
+ ['pw1','ペットバトル初勝利','ペットバトルに勝つ',c=>PS().wins>=1],
+ ['pw10','ペットバトル10勝','ペットバトルで10回勝つ',c=>PS().wins>=10],
+ ['evo1','しんか！','ペットを進化させる',c=>Object.values(PS().own).some(p=>p.form>=1)],
+ ['evo3','さいしゅう進化','ペットを第3形態にする',c=>Object.values(PS().own).some(p=>p.form>=2)],
+ ['dup1','凸！','ペットを凸する',c=>Object.values(PS().own).some(p=>(p.dup||0)>=1)],
+ ['dup5','覚醒','ペットを凸5にする',c=>Object.values(PS().own).some(p=>(p.dup||0)>=5)],
+ ['dex10','図鑑10種','ペット図鑑を10種類埋める',c=>Object.keys(PS().dex).length>=10]
 ];
 function achCtx(){
   let correct=0;for(const k in stats)correct+=stats[k].c||0;
