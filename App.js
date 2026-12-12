@@ -70,6 +70,7 @@ function home(){
   <select id="tl"><option value="0">なし</option><option value="30">30秒</option><option value="60">1分</option><option value="120">2分</option><option value="300">5分</option></select>
   <div class="grid">${Object.entries(TEST_MODES).map(([k,v])=>`<button class="main" data-m="${k}">${v}</button>`).join('')}</div>
   <button class="sub-main" data-m="ls">単語一覧・流し見</button>
+  <button class="sub-main" id="petbtn">ペット（ガチャ・育成・バトル）</button>
   <button class="sub-main" id="lvbtn">レベル報酬（アバター・称号・演出・効果音）</button>
   <button class="sub-main" id="shopbtn">ショップ（背景・特殊な声）</button>
   <button class="sub-main" id="exbtn">模擬テスト（マークシート）</button>
@@ -104,6 +105,18 @@ function home(){
   document.getElementById('stbtn').onclick=statsView;
   document.getElementById('shopbtn').onclick=()=>shopView();
   document.getElementById('lvbtn').onclick=()=>lvView();
+  document.getElementById('petbtn').onclick=()=>{
+    let from=Math.max(1,parseInt(rf.value,10)||1),to=Math.min(maxId,parseInt(rt.value,10)||100);
+    if(from>to)[from,to]=[to,from];
+    let pool;
+    if(r.value==='all')pool=W;
+    else if(r.value==='wrong')pool=Object.keys(store).map(Number).filter(i=>byId[i]).map(i=>byId[i]);
+    else if(r.value==='due')pool=dueList;
+    else if(r.value==='custom')pool=W.filter(w=>w.id>=from&&w.id<=to);
+    else{const[a,z]=r.value.split('-').map(Number);pool=W.filter(w=>w.id>=a&&w.id<=z)}
+    if(pSel.value!=='all')pool=pool.filter(w=>w.pos.includes(pSel.value));
+    petHub(undefined,pool.length?pool:W);
+  };
   const er=document.getElementById('exResume');if(er)er.onclick=()=>{if(exLoad())examRun()};
   document.getElementById('exbtn').onclick=()=>{
     let from=Math.max(1,parseInt(rf.value,10)||1),to=Math.min(maxId,parseInt(rt.value,10)||100);
