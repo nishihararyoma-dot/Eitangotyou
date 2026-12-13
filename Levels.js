@@ -62,7 +62,12 @@ const ACH=[
  ['evo3','さいしゅう進化','ペットを第3形態にする',c=>Object.values(PS().own).some(p=>p.form>=2)],
  ['dup1','凸！','ペットを凸する',c=>Object.values(PS().own).some(p=>(p.dup||0)>=1)],
  ['dup5','覚醒','ペットを凸5にする',c=>Object.values(PS().own).some(p=>(p.dup||0)>=5)],
- ['dex10','図鑑10種','ペット図鑑を10種類埋める',c=>Object.keys(PS().dex).length>=10]
+ ['dex10','図鑑10種','ペット図鑑を10種類埋める',c=>Object.keys(PS().dex).length>=10],
+ ['wp1','はじめての武器','武器を手に入れる',c=>Object.keys(PS().weapons).length>=1],
+ ['wp5','武器コレクター','武器を5種類集める',c=>Object.keys(PS().weapons).length>=5],
+ ['wp15','武器コンプリート','武器を15種類すべて集める',c=>Object.keys(PS().weapons).length>=15],
+ ['wev1','武器しんか！','武器を進化させる',c=>Object.values(PS().weapons).some(w=>w.form>=1)],
+ ['wev3','最終武器','武器を第3形態にする',c=>Object.values(PS().weapons).some(w=>w.form>=2)]
 ];
 function achCtx(){
   let correct=0;for(const k in stats)correct+=stats[k].c||0;
