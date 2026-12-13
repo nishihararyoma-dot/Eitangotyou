@@ -213,14 +213,6 @@ button.spkL.rec.on{background:var(--badbg)}
 #burst .pt{position:absolute;top:-6vh;animation:pfall var(--dur) ease-in forwards}
 @keyframes pfall{to{transform:translate(var(--dx),108vh) rotate(360deg);opacity:.9}}
 
-.petbox{display:inline-flex;position:relative;align-items:center;justify-content:center;border-radius:50%;padding:4px}
-.petbox.f1{background:radial-gradient(circle,rgba(255,255,255,.35),transparent 70%)}
-.petbox.f2{background:radial-gradient(circle,rgba(255,230,140,.55),transparent 70%)}
-.pet{display:inline-block;line-height:1.15}
-.pet.f1{filter:drop-shadow(0 0 8px var(--pc))}
-.pet.f2{filter:drop-shadow(0 0 10px var(--pc)) drop-shadow(0 0 20px gold);animation:pfloat 2.2s ease-in-out infinite}
-.crown{position:absolute;top:-.55em;right:-.1em;font-size:22px}
-@keyframes pfloat{50%{transform:translateY(-6px)}}
 .tchip{display:inline-block;color:#fff;font-size:12px;font-weight:700;padding:1px 8px;border-radius:99px;vertical-align:middle}
 .rar{color:#c9a227;font-weight:700;letter-spacing:1px}
 .gtag{font-size:12px;font-weight:700;color:#fff;background:var(--acc);padding:1px 8px;border-radius:99px}
@@ -257,3 +249,18 @@ button.pb-mv{display:flex;flex-direction:column;align-items:flex-start;gap:2px;t
 .pb-learn.ok{border-color:var(--acc)}
 .pb-learn.ng{border-color:var(--bad)}
 .pb-q input{margin-bottom:8px}
+
+.petbox{display:inline-flex;position:relative;align-items:center;justify-content:center}
+.pspr{display:inline-block;width:var(--s);height:var(--s);background-image:url(pets.png);background-repeat:no-repeat;background-size:900% 500%;border-radius:14px;border:2px solid var(--pc);box-sizing:border-box;background-color:#12121e}
+.pspr.unk{background-image:none;display:inline-flex;align-items:center;justify-content:center;font-size:calc(var(--s) * .5);color:#667;border-style:dashed;opacity:.6}
+.pspr.unk::after{content:'？'}
+.petbox.f1 .pspr{box-shadow:0 0 10px var(--pc)}
+.petbox.f2 .pspr{box-shadow:0 0 14px var(--pc),0 0 26px gold;animation:pfloat 2.2s ease-in-out infinite}
+.crown{position:absolute;top:-14px;right:-6px;font-size:24px}
+@keyframes pfloat{50%{transform:translateY(-5px)}}
+.mchip{display:inline-block;font-size:11px;font-weight:700;padding:0 6px;border-radius:6px;margin-right:3px;color:#fff}
+.mchip.up{background:#2f8f5b}
+.mchip.dn{background:#b0504a}
+.wspr{background-image:url(weapons.png)}
+.wico{display:inline-block;vertical-align:middle;margin-left:4px}
+.wico .pspr{border-radius:8px;border-width:1px}
