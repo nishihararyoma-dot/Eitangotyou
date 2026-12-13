@@ -1116,7 +1116,7 @@ function buyItem(id,price,after){
   if(after)after();
 }
 function shopView(tab){
-  tab=tab==='voice'?'voice':'theme';
+  tab=['voice','item'].includes(tab)?tab:'theme';
   let items=[];
   let body='';
   if(tab==='theme'){
@@ -1125,6 +1125,9 @@ function shopView(tab){
       const v=t.v||{bg:'#eef0e8',panel:'#f7f8f3',acc:'#5b7f6a',ink:'#2f3a34'};
       return`<div class="shop-card${cur?' cur':''}"><div class="swatch" style="background:${v.bg};border-color:${v.acc}"><i style="background:${v.panel};border:1px solid ${v.acc}"></i><i style="background:${v.acc}"></i><i style="background:${v.ink}"></i></div><b>${esc(t.name)}</b><button type="button" data-th="${t.id}" class="${own?'':'main'}"${cur?' disabled':''}>${cur?'使用中':own?'つかう':'買う（'+t.price+'）'}</button></div>`;
     }).join('')}</div>`;
+  }else if(tab==='item'){
+    const row=it=>`<div><div style="flex:1"><b>${esc(it.n)}</b><br><span>EXP +${it.exp}　もっている ${itemCount(it.id)}個</span></div><div class="shop-act"><button type="button" class="main" data-buy="${it.id}" data-n="1">1個（${it.price}）</button><button type="button" class="main" data-buy="${it.id}" data-n="10">10個（${it.price*9}）</button></div></div>`;
+    body=`<h2>ペット用</h2><div class="list">${ITEMS.filter(x=>x.kind==='pet').map(row).join('')}</div><h2>武器用</h2><div class="list">${ITEMS.filter(x=>x.kind==='weapon').map(row).join('')}</div><p class="lvsub">ざいりょうは、ペットや武器の画面で 使うと 経験値に なります。10個セットは 1個ぶん おとくです。</p>`;
   }else{
     const novel=[],seenN=new Set();
     if(TTS.ok)speechSynthesis.getVoices().forEach(v=>{const b=voiceBase(v);if(/^en/i.test(v.lang)&&VOICE_NOVELTY.has(b)&&!seenN.has(b)){seenN.add(b);novel.push(v)}});
@@ -1136,11 +1139,15 @@ function shopView(tab){
     }).join('')}</div>${novel.length?'':'<p style="color:var(--sub);font-size:15px">この端末には端末の特殊ボイスがありません。加工ボイスは使えます。</p>'}<p style="color:var(--sub);font-size:14px">使う声は、ホームの「音声設定」の「声」でも切り替えられます。</p>`:'<p class="msg bad">この端末は音声に対応していません。</p>';
   }
   app.innerHTML=`<div class="head"><span>ショップ　コイン <b>${game.coins||0}</b></span><button onclick="home()">戻る</button></div>
-  <div class="shop-tabs"><button type="button" id="stheme" class="${tab==='theme'?'cur':''}">背景テーマ</button><button type="button" id="svoice" class="${tab==='voice'?'cur':''}">特殊な声</button></div>
+  <div class="shop-tabs"><button type="button" id="stheme" class="${tab==='theme'?'cur':''}">背景テーマ</button><button type="button" id="svoice" class="${tab==='voice'?'cur':''}">特殊な声</button><button type="button" id="sitem" class="${tab==='item'?'cur':''}">育成素材</button></div>
   <p style="color:var(--sub);font-size:14px;margin:0 0 10px">コインで買います。コインは、正解・コンボ・クリア・レベルアップ・実績・模擬テストなどで貯まります。</p>
   ${body}`;
   document.getElementById('stheme').onclick=()=>shopView('theme');
   document.getElementById('svoice').onclick=()=>shopView('voice');
+  document.getElementById('sitem').onclick=()=>shopView('item');
+  app.querySelectorAll('[data-buy]').forEach(b=>b.onclick=()=>{
+    if(buyPack(b.dataset.buy,+b.dataset.n)){playSnd('ok');shopView('item')}
+  });
   app.querySelectorAll('[data-th]').forEach(b=>b.onclick=()=>{
     const t=THEMES.find(x=>x.id===b.dataset.th);if(!t)return;
     const use=()=>{game.theme=t.id;saveGame();applyTheme();shopView('theme')};
@@ -1263,18 +1270,45 @@ const WMV={
  tank:{fire:['溶岩のかべ','火山の大盾'],water:['潮のかべ','深海の大盾'],grass:['大樹のかべ','世界樹の大盾'],dark:['呪いのかべ','深淵の大盾'],light:['聖なるかべ','天使の大盾']},
  buff:{fire:['業火のちから','獄炎の儀式'],water:['潮流のちから','大海の儀式'],grass:['生命のちから','世界樹の儀式'],dark:['呪縛のちから','呪界の儀式'],light:['祝福のちから','天空の儀式']}
 };
-const WFOODS=[['みがき粉',10,20],['はがね',50,120],['神鋼',200,600]];
+const ITEMS=[
+ {id:'p1',n:'おやつ',price:10,exp:20,kind:'pet'},{id:'p2',n:'ごちそう',price:50,exp:120,kind:'pet'},{id:'p3',n:'とくせいフード',price:200,exp:600,kind:'pet'},
+ {id:'w1',n:'みがき粉',price:10,exp:20,kind:'weapon'},{id:'w2',n:'はがね',price:50,exp:120,kind:'weapon'},{id:'w3',n:'神鋼',price:200,exp:600,kind:'weapon'}
+];
+const ITEM_BY=Object.fromEntries(ITEMS.map(x=>[x.id,x]));
+const itemCount=id=>((game.items||{})[id])||0;
+// 育成素材を使う(kind: 'pet' か 'weapon')。使えたら個数を返す
+function useItemOn(kind,targetId,itemId,n){
+  const it=ITEM_BY[itemId];if(!it||it.kind!==kind)return 0;
+  const use=Math.min(n,itemCount(itemId));
+  if(use<1)return 0;
+  game.items[itemId]-=use;
+  if(kind==='pet')petGain(it.exp*use,targetId,true);
+  else{const wp=PS().weapons[targetId],was=wp.eq;wp.eq=true;weaponGain(it.exp*use,targetId);wp.eq=was}
+  saveGame();
+  return use;
+}
+function buyPack(itemId,n){
+  const it=ITEM_BY[itemId];if(!it)return false;
+  const cost=n===10?it.price*9:it.price*n;
+  if((game.coins||0)<cost){toast('コインが足りません','dm');return false}
+  game.coins-=cost;game.items=game.items||{};game.items[itemId]=(game.items[itemId]||0)+n;
+  saveGame();
+  return true;
+}
+const itemRows=(kind,maxed)=>ITEMS.filter(x=>x.kind===kind).map(it=>{
+  const n=itemCount(it.id);
+  return`<div><div style="flex:1"><b>${esc(it.n)}</b><br><span>EXP +${it.exp}　もっている ${n}個</span></div><div class="shop-act"><button type="button" data-use="${it.id}" data-n="1"${maxed||n<1?' disabled':''}>1個</button><button type="button" data-use="${it.id}" data-n="5"${maxed||n<1?' disabled':''}>5個</button></div></div>`;
+}).join('');
 const RAR=[null,{n:'★',refund:20},{n:'★★',refund:50},{n:'★★★',refund:120},{n:'★★★★',refund:300}];
 const DK={1:'e',2:'j',3:'l',4:'sh',5:'s'};
 const QNAME={e:'英→日（4択）',j:'日→英（4択）',l:'リスニング',sh:'スペル（ヒントあり）',s:'スペル入力'};
 const dots=d=>'●'.repeat(d)+'○'.repeat(5-d);
 const GACHA_COST=100,MAXLV=60;
-const FOODS=[['おやつ',10,20],['ごちそう',50,120],['とくせいフード',200,600]];
 
 function PS(){
   game.pets=game.pets||{};
   const P=game.pets;
-  P.own=P.own||{};P.active=P.active||'';P.pity=P.pity||0;P.dex=P.dex||{};P.wins=P.wins||0;P.free=!!P.free;P.cfg=P.cfg||{diff:1,block:true};P.weapons=P.weapons||{};P.wdex=P.wdex||{};
+  P.own=P.own||{};P.active=P.active||'';P.pity=P.pity||0;P.dex=P.dex||{};P.wins=P.wins||0;P.free=!!P.free;P.cfg=P.cfg||{diff:1,block:true};P.weapons=P.weapons||{};P.wdex=P.wdex||{};game.items=game.items||{};
   // 旧バージョン(絵文字ペット)のデータを、同じレア度の新ペットに引き継ぐ
   const olds=Object.keys(P.own).filter(id=>!PETS_BY[id]);
   if(olds.length){
@@ -1377,19 +1411,18 @@ function weaponDetail(id){
   <p class="lvsub">凸の こうか: ボーナス +10%/凸（5で 覚醒👑）。同じ武器が ガチャで 出ると 凸が 上がります。</p>
   <h2>この武器で 覚える わざ</h2>
   <div class="list">${weaponMoves(sp).map(m=>`<div style="${wp.form>=m.wf?'':'opacity:.45'}"><div style="flex:1"><b>${PTYPES[m.t][1]} ${esc(m.n)}</b><br><span>${mvKind(m)}　むずかしさ ${dots(m.d)}　${QNAME[DK[m.d]]}　PP ${m.pp}${wp.form>=m.wf?'':'　／　武器が 第'+(m.wf+1)+'形態で 習得'}</span></div></div>`).join('')}</div>
-  <h2>きたえる</h2>
-  <div class="row">${WFOODS.map((f,i)=>`<button type="button" data-wf="${i}"${maxed||(game.coins||0)<f[1]?' disabled':''}>${f[0]}<br><span class="lvsub">${f[1]}コイン／EXP+${f[2]}</span></button>`).join('')}</div>
+  <h2>きたえる ざいりょう</h2>
+  <div class="list">${itemRows('weapon',maxed)}</div>
+  <div class="row"><button type="button" id="wdshop">ショップで ざいりょうを 買う</button></div>
   <div class="row"><button type="button" id="wdeq">${wp.eq===false?'そうびする':'そうび中（はずす）'}</button></div>
   <p class="lvsub">${mine?esc(petName(mine))+' に 自動で そうびされます。':esc(sp.name)+'（'+esc(sp.f.join('・'))+'）が まだ いません。ガチャで なかまに しよう。'} 武器は、そのペットが バトルや学習で 経験値を もらうと いっしょに 育ちます。</p>`;
   document.getElementById('wdback').onclick=()=>petHub('weapon');
   const ev=document.getElementById('wdevo');if(ev)ev.onclick=()=>weaponEvolve(id);
   document.getElementById('wdeq').onclick=()=>{wp.eq=wp.eq===false;saveGame();weaponDetail(id)};
-  app.querySelectorAll('[data-wf]').forEach(b=>b.onclick=()=>{
-    const f=WFOODS[+b.dataset.wf];
-    if((game.coins||0)<f[1]){toast('コインが足りません','dm');return}
-    game.coins-=f[1];
-    const was=wp.eq;wp.eq=true;weaponGain(f[2],id);wp.eq=was;
-    saveGame();playSnd('ok');weaponDetail(id);
+  document.getElementById('wdshop').onclick=()=>shopView('item');
+  app.querySelectorAll('[data-use]').forEach(b=>b.onclick=()=>{
+    if(!useItemOn('weapon',id,b.dataset.use,+b.dataset.n)){toast('ざいりょうが ありません','dm');return}
+    playSnd('ok');weaponDetail(id);
   });
 }
 
@@ -1576,18 +1609,19 @@ function petDetail(id){
   <h2>わざ</h2>
   <p class="lvsub">こうげきに こたえる 問題は、わざが 強いほど むずかしくなります。こたえられないと わざは しっぱいし、あいての ターンです。</p>
   <div class="list">${mv.map(m=>`<div style="${m.have?'':'opacity:.45'}"><div style="flex:1"><b>${PTYPES[m.t][1]} ${esc(m.n)}</b><br><span>${mvKind(m)}　むずかしさ ${dots(m.d)}　${QNAME[DK[m.d]]}　PP ${m.pp>=90?'∞':m.pp}${m.have?'':'　／　'+(m.src==='weapon'?'武器が 第'+(m.wf+1)+'形態で 習得':(m.form?'しんか2回目 + Lv.'+m.lv:'Lv.'+m.lv)+' で習得')}</span></div></div>`).join('')}</div>
-  <h2>えさ</h2>
-  <div class="row">${FOODS.map((f,i)=>`<button type="button" data-food="${i}"${maxed||(game.coins||0)<f[1]?' disabled':''}>${f[0]}<br><span class="lvsub">${f[1]}コイン／EXP+${f[2]}</span></button>`).join('')}</div>
+  <h2>そだてる ざいりょう</h2>
+  <div class="list">${itemRows('pet',maxed)}</div>
+  <div class="row"><button type="button" id="pdshop">ショップで ざいりょうを 買う</button></div>
   <div class="row"><button type="button" id="pdact"${P.active===id?' disabled':''}>${P.active===id?'いま あいぼう':'あいぼうに する'}</button></div>
   <p class="lvsub">あいぼうは、どのモードで正解しても少しずつ経験値をもらえます。</p>`;
   document.getElementById('pdback').onclick=()=>petHub('grow');
   document.getElementById('pdact').onclick=()=>{P.active=id;saveGame();petDetail(id)};
   const ev=document.getElementById('pdevo');if(ev)ev.onclick=()=>petEvolve(id);
   const pw=document.getElementById('pdw');if(pw)pw.onclick=()=>weaponDetail(id);
-  app.querySelectorAll('[data-food]').forEach(b=>b.onclick=()=>{
-    const f=FOODS[+b.dataset.food];
-    if((game.coins||0)<f[1]){toast('コインが足りません','dm');return}
-    game.coins-=f[1];petGain(f[2],id,true);saveGame();playSnd('ok');petDetail(id);
+  document.getElementById('pdshop').onclick=()=>shopView('item');
+  app.querySelectorAll('[data-use]').forEach(b=>b.onclick=()=>{
+    if(!useItemOn('pet',id,b.dataset.use,+b.dataset.n)){toast('ざいりょうが ありません','dm');return}
+    playSnd('ok');petDetail(id);
   });
 }
 
@@ -1613,11 +1647,32 @@ function mkBattler(p,enemy,mul){
     crit:((p.dup||0)>=4?0.15:0)+(ws?ws.crit:0),wpot:ws?ws.pot:0,wturn:ws?ws.turns:0,wheal:ws?ws.heal:0,
     weapon:ws?{id:wp.id,form:wp.form}:null};
 }
-function mkEnemy(myLv,diff){
+const DIFFS=[
+ {n:'やさしい',lv:-3,st:0.95,dm:1.3,rw:0.8},
+ {n:'ふつう',lv:0,st:1.15,dm:1.7,rw:1},
+ {n:'つよい',lv:4,st:1.35,dm:2.3,rw:1.5},
+ {n:'おに（ほぼ全問正解・ミス2回でまけ）',lv:0,st:1.0,hpx:2.0,dm:2.4,rw:3,miss:2}
+];
+function rollEnemy(){
   const bag=[];PETS.forEach(s=>{for(let i=0;i<[0,5,3,2,1][s.r];i++)bag.push(s)});
-  const sp=bag[Math.floor(Math.random()*bag.length)];
-  const lv=Math.max(1,Math.min(MAXLV,myLv+[-3,0,4][diff]+Math.floor(Math.random()*3)-1));
-  return mkBattler({id:sp.id,lv,dup:0,form:formOf(lv)},true,[0.95,1.15,1.35][diff]);
+  return{en:bag[Math.floor(Math.random()*bag.length)].id,off:Math.floor(Math.random()*3)-1};
+}
+const enemyLv=(ref,diff,off)=>Math.max(1,Math.min(MAXLV,ref+DIFFS[diff].lv+off));
+// 凸・武器で強くなった分の一部を、あいての強さにも反映する(装備しだいで簡単になりすぎないように)
+function eqRatio(){
+  let best=1;
+  Object.values(PS().own).forEach(p=>{
+    const b=petStat({...p,dup:0}),t=petStatTotal(p);
+    const r=Math.pow((t.atk*t.def*t.hp)/(b.atk*b.def*b.hp),1/3);
+    if(r>best)best=r;
+  });
+  return best;
+}
+function mkEnemyFrom(id,lv,diff){
+  const d=DIFFS[diff],comp=1+0.7*(eqRatio()-1),b=mkBattler({id,lv,dup:0,form:formOf(lv)},true,d.st*comp);
+  if(d.hpx){b.max=Math.round(b.max*d.hpx);b.hp=b.max}
+  b.dmgMul=d.dm;
+  return b;
 }
 const wlen=w=>w.en.replace(/[^a-zA-Z]/g,'').length;
 // むずかしさに合わせて、短い単語〜長い単語を選ぶ
@@ -1635,31 +1690,57 @@ function modChips(b){
   if(b.guard)c.push('<span class="mchip up">まもり</span>');
   return c.join('');
 }
+let PREP=null;
+const tmW=m=>m>1?'ばつぐん ×1.5':m<1?'いまひとつ ×0.67':'ふつう';
+const rmW=m=>m>1?'有利 ×1.3':m<1?'不利 ×0.8':'ふつう';
 function pbPrep(){
   const P=PS(),box=document.getElementById('pbprep');if(!box)return;
   const owned=Object.values(P.own);
   if(!P.own[P.active])P.active=owned[0].id;
   const pool=PBP.length?PBP:W;
-  box.innerHTML=`<label for="pbsel">たたかう ペット</label>
-  <select id="pbsel">${owned.map(p=>`<option value="${p.id}"${p.id===P.active?' selected':''}>${esc(petName(p))}　Lv.${p.lv}　凸${p.dup||0}</option>`).join('')}</select>
-  <label for="pbd">あいての つよさ</label>
-  <select id="pbd"><option value="0">やさしい（Lv-3）</option><option value="1">ふつう</option><option value="2">つよい（Lv+4）</option></select>
-  <label class="chk"><input type="checkbox" id="pbb"${P.cfg.block?' checked':''}>ブロック問題（あいての こうげきを 英単語で ふせぐ）</label>
-  <p class="lvsub">出題範囲: ホームで選んだ範囲（${pool.length}語）。わざを使うたびに英単語の問題が出ます。強いわざほど むずかしい問題で、こたえられないと わざは しっぱいし、あいての ターンになります。</p>
-  <div class="lvbox"><b>相性</b><div class="lvsub">タイプ: ほのお→くさ／みず→ほのお／くさ→みず／ひかり⇄やみ（ばつぐん ×1.5）<br>役割: こうげき特化→バフ・デバフ特化→たいきゅう特化→こうげき特化（×1.3）</div></div>
-  <button class="main" id="pbgo" style="margin-top:10px">バトル開始！</button>`;
-  document.getElementById('pbd').value=String(P.cfg.diff);
-  document.getElementById('pbgo').onclick=()=>{
-    P.active=document.getElementById('pbsel').value;
-    P.cfg.diff=parseInt(document.getElementById('pbd').value,10)||0;
-    P.cfg.block=document.getElementById('pbb').checked;
-    saveGame();pbStart(pool);
+  const refLv=Math.max(...owned.map(p=>p.lv));
+  if(!PREP||!PETS_BY[PREP.en])PREP=rollEnemy();
+  P.cfg.diff=Math.min(DIFFS.length-1,P.cfg.diff||0);
+  const render=()=>{
+    const spE=PETS_BY[PREP.en],lvE=enemyLv(refLv,P.cfg.diff,PREP.off),formE=formOf(lvE);
+    const my=P.own[P.active],spM=PETS_BY[my.id];
+    const score=p=>{const a=PETS_BY[p.id];return typeMul(a.t,spE.t)*roleMul(a.role,spE.role)/(typeMul(spE.t,a.t)*roleMul(spE.role,a.role))};
+    const sym=p=>{const v=score(p);return v>=1.45?'◎':v>=1.1?'○':v<=0.7?'×':v<0.95?'△':'－'};
+    const mine=typeMul(spM.t,spE.t),mineR=roleMul(spM.role,spE.role),theirs=typeMul(spE.t,spM.t),theirsR=roleMul(spE.role,spM.role);
+    const wp=P.weapons[my.id];
+    box.innerHTML=`<div class="pb-vs">
+      <div class="pb-side">${petSprite(my.id,my.form,120,my.dup)}<b>${esc(petName(my))}</b><span class="pb-tag">Lv.${my.lv}${wp&&wp.eq!==false?'　武器: '+esc(WNAMES[my.id][wp.form]):''}</span><span>${typeChip(spM.t)} ${roleChip(spM.role)}</span><span class="pb-tag">じぶんの ペット</span></div>
+      <div class="pb-vsmark">VS</div>
+      <div class="pb-side foe">${petSprite(spE.id,formE,120)}<b>${esc(spE.f[formE])}</b><span class="pb-tag">Lv.${lvE}</span><span>${typeChip(spE.t)} ${roleChip(spE.role)}</span><span class="pb-tag">つぎの あいて</span></div>
+    </div>
+    <div class="adv">こちらの こうげき: タイプ ${tmW(mine)}／役割 ${rmW(mineR)}<br>あいての こうげき: タイプ ${tmW(theirs)}／役割 ${rmW(theirsR)}</div>
+    <div class="row"><button type="button" id="pbre">べつの あいてを さがす</button></div>
+    <label for="pbsel">たたかう ペット（◎ とても有利 ／ ○ 有利 ／ △ 不利 ／ × とても不利）</label>
+    <select id="pbsel">${owned.map(p=>`<option value="${p.id}"${p.id===P.active?' selected':''}>${sym(p)} ${esc(petName(p))}　Lv.${p.lv}　凸${p.dup||0}　${esc(PTYPES[PETS_BY[p.id].t][0])}・${esc(ROLES[PETS_BY[p.id].role][0])}</option>`).join('')}</select>
+    <label for="pbd">あいての つよさ</label>
+    <select id="pbd">${DIFFS.map((d,i)=>`<option value="${i}"${i===P.cfg.diff?' selected':''}>${d.n}</option>`).join('')}</select>
+    <label class="chk"><input type="checkbox" id="pbb"${P.cfg.block?' checked':''}>ブロック問題（あいての こうげきを 英単語で ふせぐ）</label>
+    <p class="lvsub">出題範囲: ホームで選んだ範囲（${pool.length}語）。わざを使うたびに英単語の問題が出ます。強いわざほど むずかしい問題で、こたえられないと わざは しっぱいし、あいての ターンになります。あいての こうげきは とても いたいので、ブロックと ペット選びが だいじです。</p>
+    <div class="lvbox"><b>相性</b><div class="lvsub">タイプ: ほのお→くさ／みず→ほのお／くさ→みず／ひかり⇄やみ（ばつぐん ×1.5）<br>役割: こうげき特化→バフ・デバフ特化→たいきゅう特化→こうげき特化（×1.3）</div></div>
+    <button class="main" id="pbgo" style="margin-top:10px">バトル開始！</button>`;
+    document.getElementById('pbsel').onchange=e=>{P.active=e.target.value;saveGame();render()};
+    document.getElementById('pbd').onchange=e=>{P.cfg.diff=parseInt(e.target.value,10)||0;saveGame();render()};
+    document.getElementById('pbb').onchange=e=>{P.cfg.block=e.target.checked;saveGame()};
+    document.getElementById('pbre').onclick=()=>{PREP=rollEnemy();render()};
+    document.getElementById('pbgo').onclick=()=>{
+      const spec={id:PREP.en,lv:lvE};
+      PREP=null;
+      pbStart(pool,spec);
+    };
   };
+  render();
 }
-function pbStart(pool){
+function pbStart(pool,spec){
   const P=PS(),p=P.own[P.active];if(!p)return;
   if(W.length<4){alert('バトルには4語以上のデータが必要です');return}
-  PB={myId:p.id,me:mkBattler(p,false),en:mkEnemy(p.lv,P.cfg.diff),pool:[...pool],q:[],turn:1,block:P.cfg.block,ok:0,ng:0,wrong:[],fx:{},startLv:p.lv};
+  const refLv=Math.max(...Object.values(P.own).map(x=>x.lv));
+  const sp=spec||{id:rollEnemy().en,lv:enemyLv(refLv,P.cfg.diff,0)};
+  PB={myId:p.id,me:mkBattler(p,false),en:mkEnemyFrom(sp.id,sp.lv,P.cfg.diff),pool:[...pool],q:[],turn:1,block:P.cfg.block,ok:0,ng:0,wrong:[],fx:{},startLv:p.lv,diff:P.cfg.diff,rw:DIFFS[P.cfg.diff].rw,maxMiss:DIFFS[P.cfg.diff].miss||0,cb:DIFFS[P.cfg.diff].cb||1,cc:DIFFS[P.cfg.diff].cc||0.04};
   S={mode:'pb',list:[],i:0,ok:0,wrong:[],dir:'ej',fromWrong:false,pool:[...pool]};
   COMBO=0;
   PS().dex[PB.en.id]=1;
@@ -1672,7 +1753,7 @@ function pbField(){
   return`<div class="pb-field"><div class="pb-row">${card(e,'en')}<div class="pb-sprite${fx.en?' hit':''}">${petSprite(e.id,e.form,118)}</div></div><div class="pb-row me"><div class="pb-sprite${fx.me?' hit':''}">${petSprite(m.id,m.form,118,m.dup)}</div>${card(m,'me')}</div></div>`;
 }
 function pbScreen(panel){
-  app.innerHTML=`<div class="head"><span>ペットバトル　ターン${PB.turn}　COMBO ${COMBO}</span><button id="pbquit">やめる</button></div>${pbField()}<div id="pbp">${panel}</div>`;
+  app.innerHTML=`<div class="head"><span>ペットバトル　ターン${PB.turn}　COMBO ${COMBO}${PB.maxMiss?'　ミス '+PB.ng+'/'+PB.maxMiss:''}</span><button id="pbquit">やめる</button></div>${pbField()}<div id="pbp">${panel}</div>`;
   document.getElementById('pbquit').onclick=()=>{if(confirm('バトルを やめますか？（ごほうびは もらえません）')){document.onkeydown=null;PB=null;petHub('battle')}};
   PB.fx={};
 }
@@ -1755,7 +1836,7 @@ function pbResolveMine(mv,ok,w){
     lines.push('こたえられず '+mv.n+' は しっぱいした…');
     lines.push(en.name+' の ターンだ！');
   }else if(mv.k==='atk'){
-    const r=calcDamage(me,en,mv,1+0.04*Math.min(COMBO,10));
+    const r=calcDamage(me,en,mv,(PB.cb||1)+(PB.cc||0.04)*Math.min(COMBO,10));
     en.hp=Math.max(0,en.hp-r.dmg);PB.fx={en:true};
     lines.push(me.name+' の '+mv.n+'！ '+en.name+' に '+r.dmg+' ダメージ！');
     if(r.tm>1)lines.push('タイプ相性は ばつぐんだ！');
@@ -1778,7 +1859,7 @@ function pbResolveMine(mv,ok,w){
     pbFx(me,en,mv.fx).forEach(l=>lines.push(l));
     if(mv.g){me.guard=mv.g;lines.push('さらに みを まもっている！')}
   }
-  pbShowResult(lines,w,ok,()=>{if(en.hp<=0)return pbEnd(true);pbEnemyTurn()});
+  pbShowResult(lines,w,ok,()=>{if(en.hp<=0)return pbEnd(true);if(PB.maxMiss&&PB.ng>=PB.maxMiss)return pbEnd(false);pbEnemyTurn()});
 }
 function pbEnemyPick(){
   const e=PB.en,me=PB.me,ms=e.moves.filter(m=>m.left>0);
@@ -1817,7 +1898,7 @@ function pbEnemyTurn(){
 }
 function pbEnemyHit(mv,ok,w){
   const me=PB.me,en=PB.en;
-  const r=calcDamage(en,me,mv,ok===true?0.5:1);
+  const r=calcDamage(en,me,mv,(ok===true?0.5:1)*(en.dmgMul||1));
   let d=r.dmg;
   const lines=[en.name+' の '+mv.n+'！'];
   if(ok===true)lines.push('ブロック せいこう！ ダメージが はんげん！');
@@ -1828,7 +1909,7 @@ function pbEnemyHit(mv,ok,w){
   if(r.tm<1)lines.push('タイプ相性は いまひとつだ。');
   if(r.rm>1)lines.push('役割相性も ばつぐんだ…！');
   if(r.rm<1)lines.push('役割相性は こちらが 有利だ。');
-  pbShowResult(lines,w,ok,()=>{if(me.hp<=0)return pbEnd(false);pbNextRound()});
+  pbShowResult(lines,w,ok,()=>{if(me.hp<=0||(PB.maxMiss&&PB.ng>=PB.maxMiss))return pbEnd(false);pbNextRound()});
 }
 function pbEnd(win){
   document.onkeydown=null;
@@ -1836,7 +1917,7 @@ function pbEnd(win){
   const wrongWords=PB.wrong.map(i=>byId[i]).filter(Boolean);
   let gain='';
   if(win){
-    const coins=20+e.lv*2,xp=30+e.lv*4+e.form*10;
+    const rw=PB.rw||1,coins=Math.round((20+e.lv*2)*rw),xp=Math.round((30+e.lv*4+e.form*10)*rw);
     P.wins++;P.dex[e.id]=1;
     coinAdd(coins,'バトル勝利');
     const info=petGain(xp,id);
@@ -1844,7 +1925,7 @@ function pbEnd(win){
     achCheck();celebrate();
   }else{
     petGain(8,id);
-    gain=`${esc(petName(p))} EXP +8（やられても ことばは おぼえたよ）`;
+    gain=`${PB.maxMiss&&PB.ng>=PB.maxMiss&&PB.me.hp>0?'ミスが '+PB.maxMiss+'回に なって ちからが つきた…<br>':''}${esc(petName(p))} EXP +8（やられても ことばは おぼえたよ）`;
   }
   saveGame();
   app.innerHTML=`<h1>${win?'しょうり！':'まけてしまった…'}</h1>
@@ -1860,7 +1941,7 @@ function pbEnd(win){
   PB=null;
 }
 
-const APP_VER='2026-12-13 ペット・武器版';
+const APP_VER='2026-12-13 ペット・武器版 2';
 // 必要なファイルが読み込めているか確認(足りないファイル名を表示する)
 function missingFilesHtml(){
   const need=[['tts.js','speak'],['progress.js','statsView'],['modes_extra.js','fb'],['levels.js','xpAdd'],['games.js','hg'],['exam.js','examSetup'],['shop.js','shopView'],['pets.js','petHub']];
@@ -1941,7 +2022,7 @@ function home(){
   <button class="sub-main" data-m="ls">単語一覧・流し見</button>
   <button class="sub-main" id="petbtn">ペット（ガチャ・育成・バトル）</button>
   <button class="sub-main" id="lvbtn">レベル報酬（アバター・称号・演出・効果音）</button>
-  <button class="sub-main" id="shopbtn">ショップ（背景・特殊な声）</button>
+  <button class="sub-main" id="shopbtn">ショップ（背景・特殊な声・育成素材）</button>
   <button class="sub-main" id="exbtn">模擬テスト（マークシート）</button>
   <button class="sub-main" id="stbtn">学習記録</button>
   <h2>間違えた問題</h2><button id="rv">一覧を見る(${n}語)</button>${ttsSettingsHtml()}
