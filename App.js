@@ -1,3 +1,10 @@
+const APP_VER='2026-12-13 ペット・武器版';
+// 必要なファイルが読み込めているか確認(足りないファイル名を表示する)
+function missingFilesHtml(){
+  const need=[['tts.js','speak'],['progress.js','statsView'],['modes_extra.js','fb'],['levels.js','xpAdd'],['games.js','hg'],['exam.js','examSetup'],['shop.js','shopView'],['pets.js','petHub']];
+  const miss=need.filter(([f,fn])=>typeof window[fn]!=='function').map(x=>x[0]);
+  return miss.length?`<div class="box"><p style="margin:0;color:var(--bad)">読み込めていないファイルがあります: <b>${miss.join('、')}</b><br>GitHub に アップロードされているか、ファイル名が正しいか 確認してください。</p></div>`:'';
+}
 let S={},last={rng:'',pos:'all',dir:'ej',from:1,to:100};
 const getNote=w=>NOTES&&(NOTES[w.id]||NOTES[String(w.id).padStart(3,'0')]||NOTES[String(Number(w.id))]);
 const nt=w=>{const t=getNote(w);return t?`<div class="note">${esc(t)}</div>`:''};
@@ -75,7 +82,8 @@ function home(){
   <button class="sub-main" id="shopbtn">ショップ（背景・特殊な声）</button>
   <button class="sub-main" id="exbtn">模擬テスト（マークシート）</button>
   <button class="sub-main" id="stbtn">学習記録</button>
-  <h2>間違えた問題</h2><button id="rv">一覧を見る(${n}語)</button>${ttsSettingsHtml()}`;
+  <h2>間違えた問題</h2><button id="rv">一覧を見る(${n}語)</button>${ttsSettingsHtml()}
+  ${missingFilesHtml()}<p class="lvsub" style="text-align:center;margin-top:24px">バージョン ${APP_VER}</p>`;
   document.getElementById('lk').onclick=()=>{
     W=[];byId={};NOTES={};
     lockScreen();
