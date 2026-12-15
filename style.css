@@ -270,3 +270,9 @@ button.pb-mv{display:flex;flex-direction:column;align-items:flex-start;gap:2px;t
 .pb-vsmark{font-weight:700;font-size:22px;color:var(--sub)}
 .pb-tag{font-size:12px;color:var(--sub)}
 .adv{background:var(--accbg);border-radius:10px;padding:8px 12px;font-size:15px;line-height:1.7;margin-bottom:8px}
+.petbox.shiny .pspr{box-shadow:0 0 12px gold,0 0 22px gold;filter:saturate(1.35) brightness(1.1)}
+.kira{position:absolute;top:-10px;left:-4px;font-size:20px}
+.pb-sprite.boss .pspr{box-shadow:0 0 18px #e33,0 0 30px gold}
+.bosschip{display:inline-block;background:#c0392b;color:#fff;font-size:11px;font-weight:700;padding:0 7px;border-radius:6px}
+.boss-banner{background:#c0392b;color:#fff;font-weight:700;border-radius:10px;padding:8px 12px;margin-bottom:8px;text-align:center}
+.pb-side.bossside{border-color:#c0392b;box-shadow:0 0 12px rgba(192,57,43,.45)}
