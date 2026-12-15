@@ -249,9 +249,9 @@ async function boot(){
 
 /* ===== 音声(発音) ===== */
 const TTS_KEY='vocab-tts-v1';
-const TTS={ok:'speechSynthesis' in window&&typeof SpeechSynthesisUtterance!=='undefined',auto:false,rate:0.9,slow:0.4,kana:true,voice:''};
-try{const o=JSON.parse(localStorage.getItem(TTS_KEY)||'{}');if(typeof o.auto==='boolean')TTS.auto=o.auto;if(typeof o.rate==='number')TTS.rate=o.rate;if(typeof o.voice==='string')TTS.voice=o.voice;if(typeof o.slow==='number')TTS.slow=o.slow;if(typeof o.kana==='boolean')TTS.kana=o.kana}catch(e){}
-const ttsSave=()=>{try{localStorage.setItem(TTS_KEY,JSON.stringify({auto:TTS.auto,rate:TTS.rate,slow:TTS.slow,kana:TTS.kana,voice:TTS.voice}))}catch(e){}};
+const TTS={ok:'speechSynthesis' in window&&typeof SpeechSynthesisUtterance!=='undefined',auto:false,rate:0.9,slow:0.4,kana:true,noListen:false,voice:''};
+try{const o=JSON.parse(localStorage.getItem(TTS_KEY)||'{}');if(typeof o.auto==='boolean')TTS.auto=o.auto;if(typeof o.rate==='number')TTS.rate=o.rate;if(typeof o.voice==='string')TTS.voice=o.voice;if(typeof o.slow==='number')TTS.slow=o.slow;if(typeof o.noListen==='boolean')TTS.noListen=o.noListen;if(typeof o.kana==='boolean')TTS.kana=o.kana}catch(e){}
+const ttsSave=()=>{try{localStorage.setItem(TTS_KEY,JSON.stringify({auto:TTS.auto,rate:TTS.rate,slow:TTS.slow,kana:TTS.kana,noListen:TTS.noListen,voice:TTS.voice}))}catch(e){}};
 const SPK_SVG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/></svg>';
 const spk=t=>TTS.ok?`<button type="button" class="spk" data-spk="${esc(t)}" aria-label="発音を聞く">${SPK_SVG}</button>${TTS.kana?`<button type="button" class="spk kana" data-spk="${esc(t)}" data-kana="1" aria-label="カタカナ英語で聞く">カ</button>`:''}`:'';
 const spkL=(t,label,rate,kana,extra)=>TTS.ok&&(!kana||TTS.kana)?`<button type="button" class="spkL" data-spk="${esc(t)}"${rate?` data-rate="${rate}"`:''}${kana?' data-kana="1"':''}${extra||''}>${SPK_SVG}<span>${label}</span></button>`:'';
@@ -316,6 +316,7 @@ function ttsSettingsHtml(){
   return`<details class="set"><summary>音声設定</summary>
   <label class="chk"><input type="checkbox" id="tauto"${TTS.auto?' checked':''}>英語を自動で発音する（カード・クイズ・入力など）</label>
   <label class="chk"><input type="checkbox" id="tkana"${TTS.kana?' checked':''}>カタカナ英語ボタン（カ）を表示する</label>
+  <label class="chk"><input type="checkbox" id="tskip"${TTS.noListen?' checked':''}>音が出せない（リスニング問題をスキップする）</label>
   <label for="trate">読み上げ速度（ふつう）</label>
   <select id="trate">${opt([[0.6,'ゆっくり'],[0.75,'やや遅め'],[0.9,'ふつう'],[1,'はやめ']],TTS.rate)}</select>
   <label for="tslow">「ゆっくり聞く」の速さ</label>
@@ -342,11 +343,12 @@ function initTtsSettings(){
   if(!TTS.ok)return;
   fillVoices();
   const g=id=>document.getElementById(id);
-  const au=g('tauto'),ka=g('tkana'),ra=g('trate'),sl=g('tslow'),vo=g('tvoice');
+  const au=g('tauto'),ka=g('tkana'),sk=g('tskip'),ra=g('trate'),sl=g('tslow'),vo=g('tvoice');
   if(!au)return;
   const sample='Hello. This is a pronunciation test.';
   au.onchange=()=>{TTS.auto=au.checked;ttsSave()};
   ka.onchange=()=>{TTS.kana=ka.checked;ttsSave()};
+  sk.onchange=()=>{TTS.noListen=sk.checked;ttsSave()};
   ra.onchange=()=>{TTS.rate=parseFloat(ra.value)||0.9;ttsSave();speak(sample)};
   sl.onchange=()=>{TTS.slow=parseFloat(sl.value)||0.4;ttsSave();speak(sample,TTS.slow)};
   vo.onchange=()=>{TTS.voice=vo.value;ttsSave();speak(sample)};
@@ -364,7 +366,7 @@ const SRS_LABELS=['要復習（間違い直後）','1日後に復習','3日後�
 function loadProgress(id){
   try{srs=JSON.parse(localStorage.getItem('vocab-srs-'+id)||'{}')||{}}catch(e){srs={}}
   try{stats=JSON.parse(localStorage.getItem('vocab-stats-'+id)||'{}')||{}}catch(e){stats={}}
-  try{game=Object.assign({xp:0,ach:{},bt:0,hm:0,bestCombo:0},JSON.parse(localStorage.getItem('vocab-game-'+id)||'{}'))}catch(e){game={xp:0,ach:{},bt:0,hm:0,bestCombo:0}}
+  loadGame(id);
   if(!game.seen)game.seen={};
   game.own=game.own||{};game.coins=game.coins||0;game.theme=game.theme||'def';
   applyTheme();
@@ -426,6 +428,55 @@ function statsView(){
   };
 }
 
+
+/* ===== 単語帳をかえても引き継ぐデータ(コイン・ペット・武器・ショップ・レベルなど) ===== */
+function mergeGames(list){
+  if(!list.length)return null;
+  list=list.slice().sort((a,b)=>(b.xp||0)-(a.xp||0));
+  const g=JSON.parse(JSON.stringify(list[0]));
+  for(const o of list.slice(1)){
+    g.coins=(g.coins||0)+(o.coins||0);
+    g.ach=Object.assign({},o.ach||{},g.ach||{});
+    g.own=Object.assign({},o.own||{},g.own||{});
+    ['bt','hm','ex','exPass','exFull','bestCombo'].forEach(k=>{g[k]=Math.max(g[k]||0,o[k]||0)});
+    g.items=g.items||{};
+    Object.keys(o.items||{}).forEach(k=>{g.items[k]=(g.items[k]||0)+o.items[k]});
+    const A=g.pets=g.pets||{},B=o.pets||{};
+    ['own','weapons'].forEach(key=>{
+      A[key]=A[key]||{};
+      Object.keys(B[key]||{}).forEach(id=>{
+        const x=A[key][id],y=B[key][id];
+        if(!x){A[key][id]=y;return}
+        const dup=Math.max(x.dup||0,y.dup||0),shiny=!!(x.shiny||y.shiny);
+        if(y.lv>x.lv||(y.lv===x.lv&&(y.xp||0)>(x.xp||0)))A[key][id]=Object.assign({},y,{dup,shiny});
+        else{x.dup=dup;x.shiny=shiny}
+      });
+    });
+    A.dex=Object.assign({},B.dex||{},A.dex||{});
+    A.wdex=Object.assign({},B.wdex||{},A.wdex||{});
+    A.wins=(A.wins||0)+(B.wins||0);
+    A.bc=Math.max(A.bc||0,B.bc||0);
+    A.eqmap=Object.assign({},B.eqmap||{},A.eqmap||{});
+  }
+  delete g.seen;
+  return g;
+}
+function loadGame(id){
+  const def=()=>({xp:0,ach:{},bt:0,hm:0,bestCombo:0});
+  const rd=k=>{try{return JSON.parse(localStorage.getItem(k)||'null')}catch(e){return null}};
+  let sh=rd('vocab-game-shared');
+  const fresh=!sh;
+  if(!sh){
+    // 初回だけ: これまで単語帳ごとに別々だったデータを1つにまとめる
+    const legacy=['1','2'].map(b=>rd('vocab-game-'+b)).filter(Boolean);
+    sh=mergeGames(legacy)||def();
+  }
+  let seen=rd('vocab-seen-'+id);
+  if(!seen){const own=rd('vocab-game-'+id);seen=(own&&own.seen)||{}}
+  game=Object.assign(def(),sh);
+  game.seen=seen;
+  if(fresh){try{saveGame()}catch(e){}}
+}
 
 /* ===== 穴埋めスペル ===== */
 function fb(){
@@ -621,7 +672,14 @@ function donePr(){
 /* ===== ゲーム要素: XP・レベル・コンボ・実績 ===== */
 let game={xp:0,ach:{},bt:0,hm:0,bestCombo:0,seen:{}};
 let COMBO=0;
-const saveGame=()=>{try{localStorage.setItem('vocab-game-'+BOOK_ID,JSON.stringify(game))}catch(e){}};
+// コイン・ペット・武器・ショップ・レベルは、単語帳をかえても共通。出題履歴だけ単語帳ごと
+const saveGame=()=>{
+  try{
+    const {seen,...shared}=game;
+    localStorage.setItem('vocab-game-shared',JSON.stringify(shared));
+    localStorage.setItem('vocab-seen-'+BOOK_ID,JSON.stringify(seen||{}));
+  }catch(e){}
+};
 function toast(msg,cls){
   let t=document.getElementById('toast');
   if(!t){t=document.createElement('div');t.id='toast';document.body.appendChild(t)}
@@ -838,7 +896,7 @@ function exBuild(cfg,pool){
   // 出題済みの少ない順(同数ならランダム)。全部出し切るまで同じ問題は出ない
   if(cfg.avoid)cand.sort((a,b)=>((seen[a.id]||{}).c||0)-((seen[b.id]||{}).c||0)||((seen[a.id]||{}).l||0)-((seen[b.id]||{}).l||0));
   const ordered=shuffle(cand.slice(0,Math.min(cfg.n,cand.length)));
-  const lnN=(cfg.listen&&TTS.ok)?Math.round(ordered.length*0.3):0;
+  const lnN=(cfg.listen&&TTS.ok&&!TTS.noListen)?Math.round(ordered.length*0.3):0;
   const lset=new Set(shuffle(ordered.map((_,i)=>i)).slice(0,lnN));
   return ordered.map((w,i)=>{
     const k=lset.has(i)?'ls':(cfg.dir==='mix'?(Math.random()<0.5?'ej':'je'):cfg.dir);
@@ -870,7 +928,7 @@ function examSetup(pool){
   <label for="exd">出題の向き</label>${sel('exd',[['ej','英語 → 日本語'],['je','日本語 → 英語'],['mix','まぜる']],cfg.dir)}
   <label for="ext">制限時間</label>${sel('ext',[[0,'なし'],[10,'10分'],[20,'20分'],[30,'30分'],[60,'60分']],cfg.tl)}
   <label for="exp">合格ライン</label>${sel('exp',[[60,'60%'],[70,'70%'],[80,'80%'],[90,'90%']],cfg.pass)}
-  <label class="chk"><input type="checkbox" id="exl"${cfg.listen&&TTS.ok?' checked':''}${TTS.ok?'':' disabled'}>リスニング問題を3割まぜる</label>
+  <label class="chk"><input type="checkbox" id="exl"${cfg.listen&&TTS.ok&&!TTS.noListen?' checked':''}${TTS.ok&&!TTS.noListen?'':' disabled'}>リスニング問題を3割まぜる${TTS.noListen?'（音声スキップ設定がオンです）':''}</label>
   <label class="chk"><input type="checkbox" id="exa"${cfg.avoid?' checked':''}>過去に出した問題を避ける（全部出し切るまで重複しない）</label>
   <button class="main" id="exgo" style="margin-top:14px">テスト開始</button>
   <div class="row"><button id="exreset">出題履歴をリセット</button>${lastR?'<button id="exlast">前回の結果を見る</button>':''}</div>
@@ -1127,7 +1185,7 @@ function shopView(tab){
     }).join('')}</div>`;
   }else if(tab==='item'){
     const row=it=>`<div><div style="flex:1"><b>${esc(it.n)}</b><br><span>EXP +${it.exp}　もっている ${itemCount(it.id)}個</span></div><div class="shop-act"><button type="button" class="main" data-buy="${it.id}" data-n="1">1個（${it.price}）</button><button type="button" class="main" data-buy="${it.id}" data-n="10">10個（${it.price*9}）</button></div></div>`;
-    body=`<h2>ペット用</h2><div class="list">${ITEMS.filter(x=>x.kind==='pet').map(row).join('')}</div><h2>武器用</h2><div class="list">${ITEMS.filter(x=>x.kind==='weapon').map(row).join('')}</div><p class="lvsub">ざいりょうは、ペットや武器の画面で 使うと 経験値に なります。10個セットは 1個ぶん おとくです。</p>`;
+    body=`<h2>ペット用</h2><div class="list">${ITEMS.filter(x=>x.kind==='pet'&&!x.rare).map(row).join('')}</div><h2>武器用</h2><div class="list">${ITEMS.filter(x=>x.kind==='weapon'&&!x.rare).map(row).join('')}</div><p class="lvsub">ざいりょうは、ペットや武器の画面で 使うと 経験値に なります。10個セットは 1個ぶん おとくです。</p>`;
   }else{
     const novel=[],seenN=new Set();
     if(TTS.ok)speechSynthesis.getVoices().forEach(v=>{const b=voiceBase(v);if(/^en/i.test(v.lang)&&VOICE_NOVELTY.has(b)&&!seenN.has(b)){seenN.add(b);novel.push(v)}});
@@ -1254,7 +1312,8 @@ const SPDEF=[
  ['dark','buff',4,['ヤミビ','シャドウサーペント','ナイトメアプリースト'],'やみのまじない','ブラックホール'],
  ['light','buff',4,['ヒカリン','エンジェルプリズム','アークセラフ'],'ひかりのまじない','ジャッジメントレイ']
 ];
-const PETS=SPDEF.map(([t,role,r,f,sp,ult])=>({id:t+'_'+role,t,role,r,f,sp,ult,name:f[0],row:TROW[t],col:RCOL[role]}));
+const PETS=SPDEF.map(([t,role,r0,f,sp,ult])=>({id:t+'_'+role,t,role,r:1,r0,f,sp,ult,name:f[0],row:TROW[t],col:RCOL[role]}));
+const starsF=f=>'★'.repeat((f||0)+1);
 const PETS_BY=Object.fromEntries(PETS.map(p=>[p.id,p]));
 const OLD_R={hiyo:1,sakana:1,mushi:1,neko:1,kuma:2,kitsune:2,tako:2,usagi:2,fukurou:3,kuro:3,rai:3,ryu:3,sui:4,hou:4};
 // ---- 武器(キャラと同じ15種。第1〜第3形態) ----
@@ -1272,7 +1331,9 @@ const WMV={
 };
 const ITEMS=[
  {id:'p1',n:'おやつ',price:10,exp:20,kind:'pet'},{id:'p2',n:'ごちそう',price:50,exp:120,kind:'pet'},{id:'p3',n:'とくせいフード',price:200,exp:600,kind:'pet'},
- {id:'w1',n:'みがき粉',price:10,exp:20,kind:'weapon'},{id:'w2',n:'はがね',price:50,exp:120,kind:'weapon'},{id:'w3',n:'神鋼',price:200,exp:600,kind:'weapon'}
+ {id:'w1',n:'みがき粉',price:10,exp:20,kind:'weapon'},{id:'w2',n:'はがね',price:50,exp:120,kind:'weapon'},{id:'w3',n:'神鋼',price:200,exp:600,kind:'weapon'},
+ {id:'p4',n:'ごくじょうフード',price:0,exp:3000,kind:'pet',rare:true},{id:'w4',n:'ごくじょう鋼',price:0,exp:3000,kind:'weapon',rare:true},
+ {id:'kira',n:'キラ化チケット',price:0,exp:0,kind:'kira',rare:true}
 ];
 const ITEM_BY=Object.fromEntries(ITEMS.map(x=>[x.id,x]));
 const itemCount=id=>((game.items||{})[id])||0;
@@ -1283,9 +1344,16 @@ function useItemOn(kind,targetId,itemId,n){
   if(use<1)return 0;
   game.items[itemId]-=use;
   if(kind==='pet')petGain(it.exp*use,targetId,true);
-  else{const wp=PS().weapons[targetId],was=wp.eq;wp.eq=true;weaponGain(it.exp*use,targetId);wp.eq=was}
+  else weaponGain(it.exp*use,targetId);
   saveGame();
   return use;
+}
+// キラ化(色違い): 全ステータス +20%
+function useKira(kind,targetId){
+  const P=PS(),t=kind==='pet'?P.own[targetId]:P.weapons[targetId];
+  if(!t||t.shiny||itemCount('kira')<1)return false;
+  game.items.kira--;t.shiny=true;saveGame();celebrate();
+  return true;
 }
 function buyPack(itemId,n){
   const it=ITEM_BY[itemId];if(!it)return false;
@@ -1295,10 +1363,11 @@ function buyPack(itemId,n){
   saveGame();
   return true;
 }
-const itemRows=(kind,maxed)=>ITEMS.filter(x=>x.kind===kind).map(it=>{
+const itemRows=(kind,maxed)=>ITEMS.filter(x=>x.kind===kind&&(!x.rare||itemCount(x.id)>0)).map(it=>{
   const n=itemCount(it.id);
-  return`<div><div style="flex:1"><b>${esc(it.n)}</b><br><span>EXP +${it.exp}　もっている ${n}個</span></div><div class="shop-act"><button type="button" data-use="${it.id}" data-n="1"${maxed||n<1?' disabled':''}>1個</button><button type="button" data-use="${it.id}" data-n="5"${maxed||n<1?' disabled':''}>5個</button></div></div>`;
+  return`<div><div style="flex:1"><b>${esc(it.n)}</b>${it.rare?' <span class="gtag">レア</span>':''}<br><span>EXP +${it.exp}　もっている ${n}個</span></div><div class="shop-act"><button type="button" data-use="${it.id}" data-n="1"${maxed||n<1?' disabled':''}>1個</button><button type="button" data-use="${it.id}" data-n="5"${maxed||n<1?' disabled':''}>5個</button></div></div>`;
 }).join('');
+
 const RAR=[null,{n:'★',refund:20},{n:'★★',refund:50},{n:'★★★',refund:120},{n:'★★★★',refund:300}];
 const DK={1:'e',2:'j',3:'l',4:'sh',5:'s'};
 const QNAME={e:'英→日（4択）',j:'日→英（4択）',l:'リスニング',sh:'スペル（ヒントあり）',s:'スペル入力'};
@@ -1308,16 +1377,16 @@ const GACHA_COST=100,MAXLV=60;
 function PS(){
   game.pets=game.pets||{};
   const P=game.pets;
-  P.own=P.own||{};P.active=P.active||'';P.pity=P.pity||0;P.dex=P.dex||{};P.wins=P.wins||0;P.free=!!P.free;P.cfg=P.cfg||{diff:1,block:true};P.weapons=P.weapons||{};P.wdex=P.wdex||{};game.items=game.items||{};
-  // 旧バージョン(絵文字ペット)のデータを、同じレア度の新ペットに引き継ぐ
+  P.own=P.own||{};P.active=P.active||'';P.pity=P.pity||0;P.dex=P.dex||{};P.wins=P.wins||0;P.free=!!P.free;P.cfg=P.cfg||{diff:1,block:true};P.weapons=P.weapons||{};P.wdex=P.wdex||{};P.bc=P.bc||0;game.items=game.items||{};
+  // 旧バージョン(絵文字ペット)のデータを、新ペットに引き継ぐ
   const olds=Object.keys(P.own).filter(id=>!PETS_BY[id]);
   if(olds.length){
     olds.forEach(oid=>{
       const o=P.own[oid];delete P.own[oid];
       const r=OLD_R[oid]||1;
-      const pool=PETS.filter(s=>s.r===r);
+      const pool0=PETS.filter(s=>s.r0===r),pool=pool0.length?pool0:PETS;
       const free=pool.filter(s=>!P.own[s.id]);
-      const tgt=(free.length?free:pool.filter(s=>true))[0];
+      const tgt=(free.length?free:pool)[0];
       const cur=P.own[tgt.id];
       if(!cur)P.own[tgt.id]={id:tgt.id,lv:o.lv||1,xp:o.xp||0,dup:o.dup||0,form:Math.min(o.form||0,formOf(o.lv||1))};
       else cur.dup=Math.min(5,(cur.dup||0)+1+(o.dup||0));
@@ -1328,42 +1397,64 @@ function PS(){
     saveGame();
   }
   Object.keys(P.dex).forEach(id=>{if(!PETS_BY[id])delete P.dex[id]});
+  // 武器のそうび: キャラと武器を自由に組み合わせられる(キャラID→武器ID)
+  if(!P.eqmap){P.eqmap={};Object.keys(P.weapons).forEach(wid=>{if(P.own[wid]&&P.weapons[wid].eq!==false)P.eqmap[wid]=wid})}
+  Object.keys(P.eqmap).forEach(pid=>{if(!P.own[pid]||!P.weapons[P.eqmap[pid]])delete P.eqmap[pid]});
   return P;
+}
+function weaponOf(petId){const P=PS(),wid=P.eqmap[petId];return wid&&P.weapons[wid]?P.weapons[wid]:null}
+function holderOf(wid){const P=PS();for(const pid in P.eqmap)if(P.eqmap[pid]===wid&&P.own[pid])return pid;return null}
+function equipWeapon(petId,wid){
+  const P=PS();
+  if(wid){const h=holderOf(wid);if(h)delete P.eqmap[h];P.eqmap[petId]=wid}
+  else delete P.eqmap[petId];
+  saveGame();
+}
+// 新しく手に入れたキャラ・武器で、同じ種類どうしの空きがあれば自動でそうびする
+function autoEquip(){
+  const P=PS();
+  Object.keys(P.own).forEach(pid=>{
+    if(P.eqmap[pid]&&P.weapons[P.eqmap[pid]])return;
+    if(P.weapons[pid]&&!holderOf(pid))P.eqmap[pid]=pid;
+  });
 }
 const petNeed=lv=>20+8*lv;
 const formOf=lv=>lv>=36?2:lv>=16?1:0;
 const petName=p=>PETS_BY[p.id].f[p.form];
 const petCanEvolve=p=>formOf(p.lv)>p.form;
 function petStat(p){
-  const sp=PETS_BY[p.id],r=sp.r,m=RMUL[sp.role],rb=1+0.04*(r-1);
-  const fm=[1,1.22,1.5][p.form],dm=1+0.08*(p.dup||0);
+  const sp=PETS_BY[p.id],m=RMUL[sp.role];
+  const fm=[1,1.22,1.5][p.form],dm=1+0.08*(p.dup||0),sh=p.shiny?1.2:1;
   return{
-    hp:Math.floor((36+r*4+5.5*p.lv)*m[0]*rb*fm*dm),
-    atk:Math.floor((7+r*1.5+1.7*p.lv)*m[1]*rb*fm*dm),
-    def:Math.floor((5+r+1.2*p.lv)*m[2]*rb*fm*dm)
+    hp:Math.floor((40+5.5*p.lv)*m[0]*fm*dm*sh),
+    atk:Math.floor((8.5+1.7*p.lv)*m[1]*fm*dm*sh),
+    def:Math.floor((6+1.2*p.lv)*m[2]*fm*dm*sh)
   };
 }
 const weaponCanEvolve=w=>formOf(w.lv)>w.form;
-function weaponStat(wp,sp){
-  if(!wp||wp.eq===false)return null;
-  const fm=[1,1.3,1.7][wp.form],dm=1+0.1*(wp.dup||0),rb=1+0.04*(sp.r-1);
-  const base=(6+1.2*wp.lv)*fm*dm*rb,R=sp.role;
+function weaponStat(wp,spW,spPet){
+  if(!wp)return null;
+  const fm=[1,1.3,1.7][wp.form],dm=1+0.1*(wp.dup||0),sh=wp.shiny?1.2:1;
+  // キャラと同じタイプ・同じ役割なら ボーナス +10%ずつ
+  const match=spPet?(spPet.t===spW.t?1.1:1)*(spPet.role===spW.role?1.1:1):1;
+  const base=(6+1.2*wp.lv)*fm*dm*sh*match,R=spW.role;
   if(R==='atk')return{atk:base,def:0,hp:0,crit:0.04*(wp.form+1),pot:0,turns:0,heal:0};
   if(R==='tank')return{atk:0,def:base*0.9,hp:base*4.5,crit:0,pot:0,turns:0,heal:0};
   return{atk:base*0.5,def:base*0.5,hp:0,crit:0,pot:0.1*(wp.form+1),turns:wp.form,heal:0.05*(wp.form+1)};
 }
 function petStatTotal(p){
-  const st=petStat(p),ws=weaponStat(PS().weapons[p.id],PETS_BY[p.id]);
+  const st=petStat(p),wp=weaponOf(p.id);
+  const ws=wp?weaponStat(wp,PETS_BY[wp.id],PETS_BY[p.id]):null;
   if(!ws)return st;
   return{hp:st.hp+Math.round(ws.hp),atk:st.atk+Math.round(ws.atk),def:st.def+Math.round(ws.def)};
 }
-function weaponSprite(id,form,size,dup){
+function weaponSprite(id,form,size,dup,shiny){
   const sp=PETS_BY[id],c=PTYPES[sp.t][2],col=sp.col+form;
-  return`<span class="petbox f${form}" style="--pc:${c}"><span class="pspr wspr" style="--s:${size}px;background-position:${col/8*100}% ${sp.row/4*100}%"></span>${(dup||0)>=5?'<span class="crown">👑</span>':''}</span>`;
+  return`<span class="petbox f${form}${shiny?' shiny':''}" style="--pc:${c}"><span class="pspr wspr" style="--s:${size}px;background-position:${col/8*100}% ${sp.row/4*100}%"></span>${(dup||0)>=5?'<span class="crown">👑</span>':''}${shiny?'<span class="kira">✨</span>':''}</span>`;
 }
 function weaponGain(n,id){
   const wp=PS().weapons[id];
-  if(!wp||wp.eq===false||!(n>0))return null;
+  if(!wp||!(n>0))return null;
   const from=wp.lv;
   if(wp.lv<MAXLV){
     wp.xp+=n;
@@ -1391,10 +1482,10 @@ function weaponEvolve(id){
   <div class="row"><button class="main" id="evb">武器を見る</button></div>`;
   document.getElementById('evb').onclick=()=>weaponDetail(id);
 }
-function weaponBonusText(wp,sp){
-  const ws=weaponStat({...wp,eq:true},sp);
-  if(sp.role==='atk')return`こうげき +${Math.round(ws.atk)}　きゅうしょ率 +${Math.round(ws.crit*100)}%`;
-  if(sp.role==='tank')return`ぼうぎょ +${Math.round(ws.def)}　HP +${Math.round(ws.hp)}`;
+function weaponBonusText(wp,spW,spPet){
+  const ws=weaponStat(wp,spW,spPet);
+  if(spW.role==='atk')return`こうげき +${Math.round(ws.atk)}　きゅうしょ率 +${Math.round(ws.crit*100)}%`;
+  if(spW.role==='tank')return`ぼうぎょ +${Math.round(ws.def)}　HP +${Math.round(ws.hp)}`;
   return`こうげき・ぼうぎょ +${Math.round(ws.atk)}　バフ・デバフ効果 +${Math.round(ws.pot*100)}%　持続 +${ws.turns}ターン　かいふく +${Math.round(ws.heal*100)}%`;
 }
 function weaponDetail(id){
@@ -1402,23 +1493,32 @@ function weaponDetail(id){
   const sp=PETS_BY[id],need=petNeed(wp.lv),maxed=wp.lv>=MAXLV;
   const pct=maxed?100:Math.round(wp.xp/need*100);
   const nextEvo=wp.form<2?(wp.form===0?16:36):0;
-  const mine=P.own[id];
+  const hid=holderOf(id),holder=hid?P.own[hid]:null,kira=itemCount('kira');
+  const hsel=`<select id="wdhold"><option value="">（だれにも そうびしない）</option>${Object.values(P.own).map(p=>{const ps=PETS_BY[p.id];const mt=(ps.t===sp.t?'◎タイプ一致 ':'')+(ps.role===sp.role?'◎役割一致':'');return`<option value="${p.id}"${hid===p.id?' selected':''}>${esc(petName(p))}　Lv.${p.lv}　${esc(PTYPES[ps.t][0])}・${esc(ROLES[ps.role][0])}　${mt}</option>`}).join('')}</select>`;
   app.innerHTML=`<div class="head"><span>${esc(WNAMES[id][wp.form])}</span><button id="wdback">戻る</button></div>
-  <div style="text-align:center;margin:6px 0">${weaponSprite(id,wp.form,170,wp.dup)}</div>
-  <div style="text-align:center"><b style="font-size:22px">${esc(WNAMES[id][wp.form])}</b><br>${typeChip(sp.t)} ${roleChip(sp.role)} <span class="rar">${RAR[sp.r].n}</span><br><span class="lvsub">${WNAMES[id].map((n,i)=>i===wp.form?'<b>'+esc(n)+'</b>':'<span style="opacity:.5">'+esc(n)+'</span>').join(' ▶ ')}</span></div>
-  <div class="lvbox" style="margin-top:10px"><div><b>Lv.${wp.lv}</b>${maxed?'　MAX':'　あと '+(need-wp.xp)+' EXP'}<span style="float:right">凸 ${stars(wp.dup)}</span></div><div class="lvbar"><i style="width:${pct}%"></i></div><div class="lvsub">${esc(weaponBonusText(wp,sp))}</div></div>
-  ${weaponCanEvolve(wp)?'<div class="row"><button class="main" id="wdevo">武器を しんかさせる！</button></div>':(nextEvo?`<p class="lvsub">Lv.${nextEvo} で しんか できます</p>`:'<p class="lvsub">さいしゅう しんかを おえています</p>')}
+  <div style="text-align:center;margin:6px 0">${weaponSprite(id,wp.form,170,wp.dup,wp.shiny)}</div>
+  <div style="text-align:center"><b style="font-size:22px">${esc(WNAMES[id][wp.form])}${wp.shiny?' ✨キラ':''}</b>　<span class="rar">${starsF(wp.form)}</span><br>${typeChip(sp.t)} ${roleChip(sp.role)}<br><span class="lvsub">${WNAMES[id].map((n,i)=>i===wp.form?'<b>'+esc(n)+'</b>':'<span style="opacity:.5">'+esc(n)+'</span>').join(' ▶ ')}</span></div>
+  <div class="lvbox" style="margin-top:10px"><div><b>Lv.${wp.lv}</b>${maxed?'　MAX':'　あと '+(need-wp.xp)+' EXP'}<span style="float:right">凸 ${stars(wp.dup)}</span></div><div class="lvbar"><i style="width:${pct}%"></i></div><div class="lvsub">${esc(weaponBonusText(wp,sp,holder?PETS_BY[holder.id]:null))}</div></div>
+  ${weaponCanEvolve(wp)?'<div class="row"><button class="main" id="wdevo">武器を しんかさせる！（★が ふえる）</button></div>':(nextEvo?`<p class="lvsub">Lv.${nextEvo} で しんか できます（★が ふえます）</p>`:'<p class="lvsub">さいしゅう しんかを おえています（★★★）</p>')}
+  ${kira>0&&!wp.shiny?`<div class="row"><button type="button" id="wdkira">キラ化チケットを つかう（もっている ${kira}）</button></div>`:''}
   <p class="lvsub">凸の こうか: ボーナス +10%/凸（5で 覚醒👑）。同じ武器が ガチャで 出ると 凸が 上がります。</p>
+  <h2>そうびする キャラ</h2>
+  <label for="wdhold">好きな キャラに つけられます（◎ は タイプ・役割が 同じで ボーナス）</label>${hsel}
+  <p class="lvsub">そうびした キャラは、この武器の わざ（${esc(PTYPES[sp.t][0])}タイプ・${esc(ROLES[sp.role][0])}）が つかえます。</p>
   <h2>この武器で 覚える わざ</h2>
   <div class="list">${weaponMoves(sp).map(m=>`<div style="${wp.form>=m.wf?'':'opacity:.45'}"><div style="flex:1"><b>${PTYPES[m.t][1]} ${esc(m.n)}</b><br><span>${mvKind(m)}　むずかしさ ${dots(m.d)}　${QNAME[DK[m.d]]}　PP ${m.pp}${wp.form>=m.wf?'':'　／　武器が 第'+(m.wf+1)+'形態で 習得'}</span></div></div>`).join('')}</div>
   <h2>きたえる ざいりょう</h2>
   <div class="list">${itemRows('weapon',maxed)}</div>
   <div class="row"><button type="button" id="wdshop">ショップで ざいりょうを 買う</button></div>
-  <div class="row"><button type="button" id="wdeq">${wp.eq===false?'そうびする':'そうび中（はずす）'}</button></div>
-  <p class="lvsub">${mine?esc(petName(mine))+' に 自動で そうびされます。':esc(sp.name)+'（'+esc(sp.f.join('・'))+'）が まだ いません。ガチャで なかまに しよう。'} 武器は、そのペットが バトルや学習で 経験値を もらうと いっしょに 育ちます。</p>`;
+  <p class="lvsub">武器は、そうびしている キャラが 経験値を もらうと いっしょに 育ちます。</p>`;
   document.getElementById('wdback').onclick=()=>petHub('weapon');
   const ev=document.getElementById('wdevo');if(ev)ev.onclick=()=>weaponEvolve(id);
-  document.getElementById('wdeq').onclick=()=>{wp.eq=wp.eq===false;saveGame();weaponDetail(id)};
+  const wk=document.getElementById('wdkira');if(wk)wk.onclick=()=>{if(useKira('weapon',id))weaponDetail(id)};
+  document.getElementById('wdhold').onchange=e=>{
+    if(e.target.value)equipWeapon(e.target.value,id);
+    else if(hid)equipWeapon(hid,null);
+    weaponDetail(id);
+  };
   document.getElementById('wdshop').onclick=()=>shopView('item');
   app.querySelectorAll('[data-use]').forEach(b=>b.onclick=()=>{
     if(!useItemOn('weapon',id,b.dataset.use,+b.dataset.n)){toast('ざいりょうが ありません','dm');return}
@@ -1453,16 +1553,16 @@ function petMoves(p,noW){
   const out=L.map(m=>({...m,have:p.lv>=m.lv&&(!m.form||p.form>=m.form)}));
   if(noW)return out;
   // 装備した武器が進化すると、武器ごとの専用技を覚える
-  const wp=PS().weapons[p.id];
-  weaponMoves(sp).forEach(m=>out.push({...m,pp:m.pp+pp,have:!!(wp&&wp.eq!==false&&wp.form>=m.wf)}));
+  const wp=weaponOf(p.id);
+  if(wp)weaponMoves(PETS_BY[wp.id]).forEach(m=>out.push({...m,pp:m.pp+pp,have:wp.form>=m.wf}));
   return out;
 }
 const mvKind=m=>m.k==='atk'?'威力'+m.pow:m.k==='heal'?'かいふく':m.k==='guard'?'ぼうぎょ'+(m.g?'（'+Math.round(m.g*100)+'%カット）':''):m.k==='multi'?m.label:m.k==='buff'?(m.stat==='atk'?'こうげきUP':'ぼうぎょUP'):(m.stat==='atk'?'あいてのこうげきDOWN':'あいてのぼうぎょDOWN');
 function typeChip(t){const x=PTYPES[t];return`<span class="tchip" style="background:${x[2]}">${x[1]}${x[0]}</span>`}
 function roleChip(r){const x=ROLES[r];return`<span class="tchip" style="background:#5b6b7a">${x[1]}${x[0]}</span>`}
-function petSprite(id,form,size,dup){
+function petSprite(id,form,size,dup,shiny){
   const sp=PETS_BY[id],c=PTYPES[sp.t][2],col=sp.col+form;
-  return`<span class="petbox f${form}" style="--pc:${c}"><span class="pspr" style="--s:${size}px;background-position:${col/8*100}% ${sp.row/4*100}%"></span>${(dup||0)>=5?'<span class="crown">👑</span>':''}</span>`;
+  return`<span class="petbox f${form}${shiny?' shiny':''}" style="--pc:${c}"><span class="pspr" style="--s:${size}px;background-position:${col/8*100}% ${sp.row/4*100}%"></span>${(dup||0)>=5?'<span class="crown">👑</span>':''}${shiny?'<span class="kira">✨</span>':''}</span>`;
 }
 const stars=d=>'★'.repeat(d||0)+'☆'.repeat(5-(d||0));
 
@@ -1480,7 +1580,7 @@ function petGain(n,id,noW){
     toast(petName(p)+' が Lv.'+p.lv+' に なった！','lv');
     if(petCanEvolve(p))toast(petName(p)+' は しんか できる！','ach');
   }
-  if(!noW)weaponGain(Math.max(1,Math.round(n/2)),id);
+  if(!noW){const wp=weaponOf(id);if(wp)weaponGain(Math.max(1,Math.round(n/2)),wp.id)}
   saveGame();
   return info;
 }
@@ -1500,24 +1600,28 @@ function petEvolve(id){
 }
 
 /* ---- ガチャ ---- */
-function gachaOnce(forceHigh){
-  const P=PS();P.pity++;
-  let r;
-  if(P.pity>=50)r=4;
-  else if(forceHigh)r=Math.random()<0.8?3:4;
-  else{const x=Math.random()*100;r=x<2?4:x<12?3:x<40?2:1}
-  if(r===4)P.pity=0;
-  const pool=PETS.filter(p=>p.r===r),sp=pool[Math.floor(Math.random()*pool.length)];
+const GACHA_RARE=0.06,GACHA_PITY=60,GACHA_REFUND=30;
+function gachaOnce(){
+  const P=PS();P.pity=(P.pity||0)+1;
+  game.items=game.items||{};
+  if(P.pity>=GACHA_PITY||Math.random()<GACHA_RARE){
+    P.pity=0;
+    const x=Math.random(),id=x<0.4?'kira':x<0.7?'p4':'w4';
+    game.items[id]=(game.items[id]||0)+1;
+    return{kind:'rare',item:id,isNew:false,dup:0,refund:0};
+  }
+  const sp=PETS[Math.floor(Math.random()*PETS.length)];
   const kind=Math.random()<0.5?'pet':'weapon';
   const store=kind==='pet'?P.own:P.weapons;
   const res={sp,kind,isNew:false,dup:0,refund:0},own=store[sp.id];
   if(!own){
-    store[sp.id]=kind==='pet'?{id:sp.id,lv:1,xp:0,dup:0,form:0}:{id:sp.id,lv:1,xp:0,dup:0,form:0,eq:true};
+    store[sp.id]=kind==='pet'?{id:sp.id,lv:1,xp:0,dup:0,form:0}:{id:sp.id,lv:1,xp:0,dup:0,form:0};
     res.isNew=true;
     if(kind==='pet'&&!P.active)P.active=sp.id;
   }else if(own.dup<5){own.dup++;res.dup=own.dup}
-  else{res.refund=RAR[r].refund;game.coins=(game.coins||0)+res.refund}
+  else{res.refund=GACHA_REFUND;game.coins=(game.coins||0)+res.refund}
   if(kind==='pet')P.dex[sp.id]=1;else P.wdex[sp.id]=1;
+  autoEquip();
   return res;
 }
 function gachaRun(n){
@@ -1527,20 +1631,21 @@ function gachaRun(n){
   game.coins=(game.coins||0)-cost;
   if(n===1&&!P.free)P.free=true;
   const out=[];
-  for(let i=0;i<n;i++)out.push(gachaOnce(n===10&&i===9&&!out.some(o=>o.sp.r>=3)));
+  for(let i=0;i<n;i++)out.push(gachaOnce());
   saveGame();achCheck();
   app.innerHTML=`<div class="head"><span>ガチャ</span></div><div class="egg shake">🥚</div><p style="text-align:center;color:var(--sub)">なにが でるかな…</p>`;
   playSnd('cb');
   setTimeout(()=>gachaResult(out),1100);
 }
 function gachaResult(list){
-  const best=Math.max(...list.map(o=>o.sp.r));
-  if(best>=3)celebrate();else playSnd('ok');
+  const rare=list.some(o=>o.kind==='rare');
+  if(rare)celebrate();else playSnd('ok');
   const P=PS();
   app.innerHTML=`<div class="head"><span>ガチャ結果　コイン <b>${game.coins||0}</b></span><button id="gback">戻る</button></div>
   <div class="gres">${list.map(o=>{
+    if(o.kind==='rare')return`<div class="gcard r4"><span style="font-size:60px;line-height:1.3">✨</span><b>${esc(ITEM_BY[o.item].n)}</b><span class="rar">RARE!</span><span class="gtag">+1</span></div>`;
     const wp=o.kind==='weapon';
-    return`<div class="gcard r${o.sp.r}">${wp?weaponSprite(o.sp.id,0,92):petSprite(o.sp.id,0,92)}<b>${esc(wp?WNAMES[o.sp.id][0]:o.sp.f[0])}</b><span class="rar">${RAR[o.sp.r].n}</span><span><span class="tchip" style="background:${wp?'#8a6d3b':'#3b7a8a'}">${wp?'武器':'キャラ'}</span> ${typeChip(o.sp.t)}</span><span class="gtag">${o.isNew?'NEW!':o.dup?'凸'+o.dup+'！':'かけら +'+o.refund+'コイン'}</span></div>`;
+    return`<div class="gcard r1">${wp?weaponSprite(o.sp.id,0,92):petSprite(o.sp.id,0,92)}<b>${esc(wp?WNAMES[o.sp.id][0]:o.sp.f[0])}</b><span class="rar">★</span><span><span class="tchip" style="background:${wp?'#8a6d3b':'#3b7a8a'}">${wp?'武器':'キャラ'}</span> ${typeChip(o.sp.t)}</span><span class="gtag">${o.isNew?'NEW!':o.dup?'凸'+o.dup+'！':'かけら +'+o.refund+'コイン'}</span></div>`;
   }).join('')}</div>
   <div class="row"><button class="main" id="g1b">${P.free?'もう1回（'+GACHA_COST+'）':'もう1回（無料）'}</button><button class="main" id="g10b">10連（${GACHA_COST*10}）</button></div>`;
   document.getElementById('gback').onclick=()=>petHub('gacha');
@@ -1558,29 +1663,29 @@ function petHub(tab,pool){
   let body='';
   if(tab==='grow'){
     body=have?`<div class="shop-grid">${Object.values(P.own).map(p=>{
-      const sp=PETS_BY[p.id],wp=P.weapons[p.id];
-      return`<div class="shop-card pcard${P.active===p.id?' cur':''}" data-pd="${p.id}" style="align-items:center;cursor:pointer">${petSprite(p.id,p.form,104,p.dup)}<b>${esc(petName(p))}</b><span class="lvsub">Lv.${p.lv}　${stars(p.dup)}</span><span>${typeChip(sp.t)} ${roleChip(sp.role)}</span>${wp&&wp.eq!==false?`<span class="lvsub">武器: ${esc(WNAMES[p.id][wp.form])}</span>`:''}${petCanEvolve(p)?'<span class="gtag">しんか できる！</span>':''}${P.active===p.id?'<span class="lvsub">あいぼう</span>':''}</div>`;
+      const sp=PETS_BY[p.id],wp=weaponOf(p.id);
+      return`<div class="shop-card pcard${P.active===p.id?' cur':''}" data-pd="${p.id}" style="align-items:center;cursor:pointer">${petSprite(p.id,p.form,104,p.dup,p.shiny)}<b>${esc(petName(p))}${p.shiny?' ✨':''}</b><span class="rar">${starsF(p.form)}</span><span class="lvsub">Lv.${p.lv}　凸 ${stars(p.dup)}</span><span>${typeChip(sp.t)} ${roleChip(sp.role)}</span>${wp?`<span class="lvsub">武器: ${esc(WNAMES[wp.id][wp.form])}</span>`:''}${petCanEvolve(p)?'<span class="gtag">しんか できる！</span>':''}${P.active===p.id?'<span class="lvsub">あいぼう</span>':''}</div>`;
     }).join('')}</div>`:'<p style="color:var(--sub)">まだ ペットがいません。「ガチャ」で なかまを むかえよう。</p>';
   }else if(tab==='weapon'){
-    body=`<p class="lvsub">武器は、同じタイプ・同じ役割の ペットに 自動で そうびされます。ガチャで 手に入れ、きたえて しんかさせよう（持っている武器 ${Object.keys(P.weapons).length} / ${PETS.length}）</p><div class="shop-grid">${PETS.map(sp=>{
+    body=`<p class="lvsub">武器は、どのキャラにも そうびできます（ほかのタイプ・役割の わざも つかえます）。同じタイプ・同じ役割だと ボーナスです。（持っている武器 ${Object.keys(P.weapons).length} / ${PETS.length}）</p><div class="shop-grid">${PETS.map(sp=>{
       const w=P.weapons[sp.id];
-      return w?`<div class="shop-card pcard" data-wd="${sp.id}" style="align-items:center;cursor:pointer">${weaponSprite(sp.id,w.form,96,w.dup)}<b>${esc(WNAMES[sp.id][w.form])}</b><span class="lvsub">Lv.${w.lv}　${stars(w.dup)}</span><span>${typeChip(sp.t)} ${roleChip(sp.role)}</span>${weaponCanEvolve(w)?'<span class="gtag">しんか できる！</span>':''}</div>`
-        :`<div class="shop-card" style="align-items:center"><span class="petbox"><span class="pspr unk" style="--s:96px"></span></span><b>？？？</b><span class="lvsub">${esc(sp.name)} 用の武器</span></div>`;
+      if(!w)return`<div class="shop-card" style="align-items:center"><span class="petbox"><span class="pspr unk" style="--s:96px"></span></span><b>？？？</b><span class="lvsub">${esc(sp.name)} 系の武器</span></div>`;
+      const h=holderOf(sp.id);
+      return`<div class="shop-card pcard" data-wd="${sp.id}" style="align-items:center;cursor:pointer">${weaponSprite(sp.id,w.form,96,w.dup,w.shiny)}<b>${esc(WNAMES[sp.id][w.form])}${w.shiny?' ✨':''}</b><span class="rar">${starsF(w.form)}</span><span class="lvsub">Lv.${w.lv}　凸 ${stars(w.dup)}</span><span>${typeChip(sp.t)} ${roleChip(sp.role)}</span><span class="lvsub">${h?'そうび: '+esc(petName(P.own[h])):'そうびなし'}</span>${weaponCanEvolve(w)?'<span class="gtag">しんか できる！</span>':''}</div>`;
     }).join('')}</div>`;
   }else if(tab==='gacha'){
     body=`<div class="egg">🥚</div>
     <p style="text-align:center">所持コイン <b>${game.coins||0}</b></p>
-    <p class="lvsub" style="text-align:center">1回 ${GACHA_COST}コイン。<b>キャラ 50% ／ 武器 50%</b> で 出ます。出るのは どちらも 第1形態です。</p>
-    <p class="lvsub" style="text-align:center">★★★★が出るまで 最大あと${50-P.pity}回（天井）／ 10連は ★★★以上が1つ確定</p>
+    <p class="lvsub" style="text-align:center">1回 ${GACHA_COST}コイン。<b>キャラ 約47% ／ 武器 約47% ／ レア景品 6%</b>。キャラも武器も 出るのは 第1形態（★）です。育てて しんかすると ★が 増えます。</p>
+    <p class="lvsub" style="text-align:center">レア景品: キラ化チケット（全ステータス+20%・色違い）／ ごくじょうフード／ ごくじょう鋼。${GACHA_PITY}回のうちに かならず 1つ 出ます（あと最大 ${GACHA_PITY-P.pity}回）。</p>
     <div class="row"><button class="main" id="g1">${P.free?'1回（'+GACHA_COST+'）':'初回 無料 1回'}</button><button class="main" id="g10">10連（${GACHA_COST*10}）</button></div>
-    <p class="lvsub" style="margin-top:12px">同じキャラ・同じ武器が出ると「凸」が上がります（最大5）。凸が最大のあとは、かけらがコインに変わります。キャラも武器も、育てると 第2・第3形態に しんかします。</p>
-    <p class="lvsub">出現率: ★ 60% / ★★ 28% / ★★★ 10% / ★★★★ 2%</p>`;
+    <p class="lvsub" style="margin-top:12px">同じキャラ・同じ武器が出ると「凸」が上がります（最大5）。凸が最大のあとは、かけらが ${GACHA_REFUND}コインに変わります。</p>`;
   }else if(tab==='battle'){
     body=have?'<div id="pbprep"></div>':'<p style="color:var(--sub)">バトルには ペットが必要です。「ガチャ」で なかまを むかえよう。</p>';
   }else{
     body=`<p class="lvsub">キャラ 発見 ${Object.keys(P.dex).length} / ${PETS.length}　　バトル勝利 ${P.wins}回</p><div class="shop-grid">${PETS.map(sp=>{
       const seen=P.dex[sp.id],own=P.own[sp.id];
-      return`<div class="shop-card" style="align-items:center">${seen?petSprite(sp.id,own?own.form:0,96,own?own.dup:0):'<span class="petbox"><span class="pspr unk" style="--s:96px"></span></span>'}<b>${seen?esc(sp.name):'？？？'}</b><span class="lvsub">${RAR[sp.r].n}</span>${seen?`<span>${typeChip(sp.t)} ${roleChip(sp.role)}</span>`:''}${own?`<span class="lvsub">${sp.f.join(' ▶ ')}</span>`:''}</div>`;
+      return`<div class="shop-card" style="align-items:center">${seen?petSprite(sp.id,own?own.form:0,96,own?own.dup:0,own&&own.shiny):'<span class="petbox"><span class="pspr unk" style="--s:96px"></span></span>'}<b>${seen?esc(sp.name):'？？？'}</b>${seen?`<span class="rar">${starsF(own?own.form:0)}</span><span>${typeChip(sp.t)} ${roleChip(sp.role)}</span>`:''}${own?`<span class="lvsub">${sp.f.join(' ▶ ')}</span>`:''}</div>`;
     }).join('')}</div>`;
   }
   app.innerHTML=`<div class="head"><span>ペット　コイン <b>${game.coins||0}</b></span><button onclick="home()">戻る</button></div>
@@ -1599,16 +1704,22 @@ function petDetail(id){
   const canEvo=petCanEvolve(p),maxed=p.lv>=MAXLV;
   const pct=maxed?100:Math.round(p.xp/need*100);
   const nextEvo=p.form<2?(p.form===0?16:36):0;
+  const wp=weaponOf(id),kira=itemCount('kira');
+  const wsel=`<select id="pdwsel"><option value="">（そうびしない）</option>${Object.values(P.weapons).map(w=>{const h=holderOf(w.id),ws=PETS_BY[w.id];return`<option value="${w.id}"${wp&&wp.id===w.id?' selected':''}>${esc(WNAMES[w.id][w.form])}　Lv.${w.lv}　${esc(PTYPES[ws.t][0])}・${esc(ROLES[ws.role][0])}${h&&h!==id?'（'+esc(petName(P.own[h]))+' がそうび中）':''}</option>`}).join('')}</select>`;
   app.innerHTML=`<div class="head"><span>${esc(petName(p))}</span><button id="pdback">戻る</button></div>
-  <div style="text-align:center;margin:6px 0">${petSprite(id,p.form,170,p.dup)}</div>
-  <div style="text-align:center"><b style="font-size:22px">${esc(petName(p))}</b><br>${typeChip(sp.t)} ${roleChip(sp.role)} <span class="rar">${RAR[sp.r].n}</span><br><span class="lvsub">${sp.f.map((f,i)=>i===p.form?'<b>'+esc(f)+'</b>':'<span style="opacity:.5">'+esc(f)+'</span>').join(' ▶ ')}</span></div>
-  <div class="lvbox" style="margin-top:10px"><div><b>Lv.${p.lv}</b>${maxed?'　MAX':'　あと '+(need-p.xp)+' EXP'}<span style="float:right">凸 ${stars(p.dup)}</span></div><div class="lvbar"><i style="width:${pct}%"></i></div><div class="lvsub">HP ${st.hp}　こうげき ${st.atk}　ぼうぎょ ${st.def}${P.weapons[id]&&P.weapons[id].eq!==false?'（武器のボーナスこみ）':''}</div></div>
-  ${canEvo?'<div class="row"><button class="main" id="pdevo">しんかさせる！</button></div>':(nextEvo?`<p class="lvsub">Lv.${nextEvo} で しんか できます</p>`:'<p class="lvsub">さいしゅう しんかを おえています</p>')}
+  <div style="text-align:center;margin:6px 0">${petSprite(id,p.form,170,p.dup,p.shiny)}</div>
+  <div style="text-align:center"><b style="font-size:22px">${esc(petName(p))}${p.shiny?' ✨キラ':''}</b>　<span class="rar">${starsF(p.form)}</span><br>${typeChip(sp.t)} ${roleChip(sp.role)}<br><span class="lvsub">${sp.f.map((f,i)=>i===p.form?'<b>'+esc(f)+'</b>':'<span style="opacity:.5">'+esc(f)+'</span>').join(' ▶ ')}</span></div>
+  <div class="lvbox" style="margin-top:10px"><div><b>Lv.${p.lv}</b>${maxed?'　MAX':'　あと '+(need-p.xp)+' EXP'}<span style="float:right">凸 ${stars(p.dup)}</span></div><div class="lvbar"><i style="width:${pct}%"></i></div><div class="lvsub">HP ${st.hp}　こうげき ${st.atk}　ぼうぎょ ${st.def}${wp?'（武器のボーナスこみ）':''}</div></div>
+  ${canEvo?'<div class="row"><button class="main" id="pdevo">しんかさせる！（★が ふえる）</button></div>':(nextEvo?`<p class="lvsub">Lv.${nextEvo} で しんか できます（★が ふえます）</p>`:'<p class="lvsub">さいしゅう しんかを おえています（★★★）</p>')}
+  ${kira>0&&!p.shiny?`<div class="row"><button type="button" id="pdkira">キラ化チケットを つかう（もっている ${kira}）</button></div>`:''}
   <p class="lvsub">凸の こうか: 全ステータス +8%/凸　凸2: わざのPP +2　凸4: きゅうしょ(15%)　凸5: 覚醒（👑）</p>
-  ${(()=>{const wp=P.weapons[id];return wp?`<h2>そうびの 武器</h2><div class="lvbox" style="display:flex;gap:12px;align-items:center;cursor:pointer" id="pdw">${weaponSprite(id,wp.form,76,wp.dup)}<div style="flex:1"><b>${esc(WNAMES[id][wp.form])}</b>　Lv.${wp.lv}　${stars(wp.dup)}<div class="lvsub">${wp.eq===false?'（そうび していません）':esc(weaponBonusText(wp,sp))}</div></div><span class="lvsub">くわしく ▶</span></div>`:`<h2>そうびの 武器</h2><p class="lvsub">この子に 合う 武器「${esc(WNAMES[id][0])}」は まだ ありません。ガチャで 手に入れよう（ガチャの 約半分は 武器です）。</p>`})()}
+  <h2>そうびの 武器</h2>
+  ${wp?`<div class="lvbox" style="display:flex;gap:12px;align-items:center;cursor:pointer" id="pdw">${weaponSprite(wp.id,wp.form,76,wp.dup,wp.shiny)}<div style="flex:1"><b>${esc(WNAMES[wp.id][wp.form])}</b>　Lv.${wp.lv}　${starsF(wp.form)}<div class="lvsub">${esc(weaponBonusText(wp,PETS_BY[wp.id],sp))}</div></div><span class="lvsub">くわしく ▶</span></div>`:'<p class="lvsub">いま 武器は そうびしていません。</p>'}
+  <label for="pdwsel">武器を えらぶ（どの武器でも そうびできます）</label>${wsel}
+  <p class="lvsub">ほかの タイプ・役割の 武器でも、その武器の わざ（${wp?esc(PTYPES[PETS_BY[wp.id].t][0])+'の わざ など':'魔法・技'}）が つかえるように なります。同じタイプ・同じ役割だと ボーナス ×1.1 ずつ。</p>
   <h2>わざ</h2>
   <p class="lvsub">こうげきに こたえる 問題は、わざが 強いほど むずかしくなります。こたえられないと わざは しっぱいし、あいての ターンです。</p>
-  <div class="list">${mv.map(m=>`<div style="${m.have?'':'opacity:.45'}"><div style="flex:1"><b>${PTYPES[m.t][1]} ${esc(m.n)}</b><br><span>${mvKind(m)}　むずかしさ ${dots(m.d)}　${QNAME[DK[m.d]]}　PP ${m.pp>=90?'∞':m.pp}${m.have?'':'　／　'+(m.src==='weapon'?'武器が 第'+(m.wf+1)+'形態で 習得':(m.form?'しんか2回目 + Lv.'+m.lv:'Lv.'+m.lv)+' で習得')}</span></div></div>`).join('')}</div>
+  <div class="list">${mv.map(m=>`<div style="${m.have?'':'opacity:.45'}"><div style="flex:1"><b>${PTYPES[m.t][1]} ${esc(m.n)}</b>${m.src==='weapon'?' <span class="gtag">武器</span>':''}<br><span>${mvKind(m)}　むずかしさ ${dots(m.d)}　${QNAME[DK[m.d]]}　PP ${m.pp>=90?'∞':m.pp}${m.have?'':'　／　'+(m.src==='weapon'?'武器が 第'+(m.wf+1)+'形態で 習得':(m.form?'しんか2回目 + Lv.'+m.lv:'Lv.'+m.lv)+' で習得')}</span></div></div>`).join('')}</div>
   <h2>そだてる ざいりょう</h2>
   <div class="list">${itemRows('pet',maxed)}</div>
   <div class="row"><button type="button" id="pdshop">ショップで ざいりょうを 買う</button></div>
@@ -1617,7 +1728,9 @@ function petDetail(id){
   document.getElementById('pdback').onclick=()=>petHub('grow');
   document.getElementById('pdact').onclick=()=>{P.active=id;saveGame();petDetail(id)};
   const ev=document.getElementById('pdevo');if(ev)ev.onclick=()=>petEvolve(id);
-  const pw=document.getElementById('pdw');if(pw)pw.onclick=()=>weaponDetail(id);
+  const pw=document.getElementById('pdw');if(pw)pw.onclick=()=>weaponDetail(wp.id);
+  const pk=document.getElementById('pdkira');if(pk)pk.onclick=()=>{if(useKira('pet',id))petDetail(id)};
+  document.getElementById('pdwsel').onchange=e=>{equipWeapon(id,e.target.value||null);petDetail(id)};
   document.getElementById('pdshop').onclick=()=>shopView('item');
   app.querySelectorAll('[data-use]').forEach(b=>b.onclick=()=>{
     if(!useItemOn('pet',id,b.dataset.use,+b.dataset.n)){toast('ざいりょうが ありません','dm');return}
@@ -1638,40 +1751,33 @@ function calcDamage(att,def,m,mult){
 function mkBattler(p,enemy,mul){
   const sp=PETS_BY[p.id],k=enemy?(mul||1):1;
   const st=enemy?petStat(p):petStatTotal(p);
-  const wp=enemy?null:PS().weapons[p.id];
-  const ws=enemy?null:weaponStat(wp,sp);
-  const moves=petMoves(p,enemy).filter(x=>x.have).map(x=>({...x,max:x.pp,left:x.pp}));
-  return{id:p.id,name:sp.f[p.form],form:p.form,type:sp.t,role:sp.role,lv:p.lv,dup:p.dup||0,
+  const wp=enemy?null:weaponOf(p.id);
+  const ws=wp?weaponStat(wp,PETS_BY[wp.id],sp):null;
+  const moves=petMoves(p,enemy).filter(x=>x.have).map(x=>({...x,max:x.id==='tackle'?9999:x.pp,left:x.id==='tackle'?9999:x.pp}));
+  return{id:p.id,name:sp.f[p.form],form:p.form,type:sp.t,role:sp.role,lv:p.lv,dup:p.dup||0,shiny:!!p.shiny,
     st:{atk:Math.round(st.atk*k),def:Math.round(st.def*k)},max:Math.round(st.hp*k),hp:Math.round(st.hp*k),
     moves,guard:0,mod:{atk:1,def:1},mt:{atk:0,def:0},
     crit:((p.dup||0)>=4?0.15:0)+(ws?ws.crit:0),wpot:ws?ws.pot:0,wturn:ws?ws.turns:0,wheal:ws?ws.heal:0,
-    weapon:ws?{id:wp.id,form:wp.form}:null};
+    weapon:wp?{id:wp.id,form:wp.form,shiny:!!wp.shiny}:null};
 }
 const DIFFS=[
- {n:'やさしい',lv:-3,st:0.95,dm:1.3,rw:0.8},
- {n:'ふつう',lv:0,st:1.15,dm:1.7,rw:1},
- {n:'つよい',lv:4,st:1.35,dm:2.3,rw:1.5},
- {n:'おに（ほぼ全問正解・ミス2回でまけ）',lv:0,st:1.0,hpx:2.0,dm:2.4,rw:3,miss:2}
+ {n:'やさしい',lv:-3,st:0.95,hpx:0.8,dm:1.3,rw:0.8},
+ {n:'ふつう',lv:0,st:1.0,hpx:1.0,dm:1.7,rw:1},
+ {n:'つよい',lv:3,st:1.1,hpx:1.15,dm:2.1,rw:1.5},
+ {n:'おに（ほぼ全問正解・ミス2回でまけ・HP2倍）',lv:0,st:1.0,hpx:2.0,dm:2.4,rw:3,miss:2}
 ];
 function rollEnemy(){
   const bag=[];PETS.forEach(s=>{for(let i=0;i<[0,5,3,2,1][s.r];i++)bag.push(s)});
   return{en:bag[Math.floor(Math.random()*bag.length)].id,off:Math.floor(Math.random()*3)-1};
 }
 const enemyLv=(ref,diff,off)=>Math.max(1,Math.min(MAXLV,ref+DIFFS[diff].lv+off));
-// 凸・武器で強くなった分の一部を、あいての強さにも反映する(装備しだいで簡単になりすぎないように)
-function eqRatio(){
-  let best=1;
-  Object.values(PS().own).forEach(p=>{
-    const b=petStat({...p,dup:0}),t=petStatTotal(p);
-    const r=Math.pow((t.atk*t.def*t.hp)/(b.atk*b.def*b.hp),1/3);
-    if(r>best)best=r;
-  });
-  return best;
-}
-function mkEnemyFrom(id,lv,diff){
-  const d=DIFFS[diff],comp=1+0.7*(eqRatio()-1),b=mkBattler({id,lv,dup:0,form:formOf(lv)},true,d.st*comp);
-  if(d.hpx){b.max=Math.round(b.max*d.hpx);b.hp=b.max}
-  b.dmgMul=d.dm;
+const isBossNext=()=>((PS().bc||0)+1)%5===0;
+// あいてのHPは「自分のペットのHP」を基準にする(強すぎないように)。ボスは やさしいの強さ
+function mkEnemyFrom(id,lv,diff,myMax,boss){
+  const d=boss?DIFFS[0]:DIFFS[diff];
+  const b=mkBattler({id,lv,dup:0,form:formOf(lv)},true,d.st);
+  b.max=Math.max(10,Math.round(myMax*(boss?1.3:d.hpx)));b.hp=b.max;
+  b.dmgMul=d.dm;b.boss=!!boss;
   return b;
 }
 const wlen=w=>w.en.replace(/[^a-zA-Z]/g,'').length;
@@ -1698,37 +1804,41 @@ function pbPrep(){
   const owned=Object.values(P.own);
   if(!P.own[P.active])P.active=owned[0].id;
   const pool=PBP.length?PBP:W;
-  const refLv=Math.max(...owned.map(p=>p.lv));
   if(!PREP||!PETS_BY[PREP.en])PREP=rollEnemy();
   P.cfg.diff=Math.min(DIFFS.length-1,P.cfg.diff||0);
+  const boss=isBossNext();
   const render=()=>{
-    const spE=PETS_BY[PREP.en],lvE=enemyLv(refLv,P.cfg.diff,PREP.off),formE=formOf(lvE);
     const my=P.own[P.active],spM=PETS_BY[my.id];
+    const d=boss?DIFFS[0]:DIFFS[P.cfg.diff];
+    // あいてのレベルは「えらんだペット」に合わせる
+    const lvE=Math.max(1,Math.min(MAXLV,my.lv+d.lv+PREP.off)),formE=formOf(lvE),spE=PETS_BY[PREP.en];
+    const myHp=petStatTotal(my).hp,enHp=Math.max(10,Math.round(myHp*(boss?1.3:d.hpx)));
     const score=p=>{const a=PETS_BY[p.id];return typeMul(a.t,spE.t)*roleMul(a.role,spE.role)/(typeMul(spE.t,a.t)*roleMul(spE.role,a.role))};
     const sym=p=>{const v=score(p);return v>=1.45?'◎':v>=1.1?'○':v<=0.7?'×':v<0.95?'△':'－'};
     const mine=typeMul(spM.t,spE.t),mineR=roleMul(spM.role,spE.role),theirs=typeMul(spE.t,spM.t),theirsR=roleMul(spE.role,spM.role);
-    const wp=P.weapons[my.id];
-    box.innerHTML=`<div class="pb-vs">
-      <div class="pb-side">${petSprite(my.id,my.form,120,my.dup)}<b>${esc(petName(my))}</b><span class="pb-tag">Lv.${my.lv}${wp&&wp.eq!==false?'　武器: '+esc(WNAMES[my.id][wp.form]):''}</span><span>${typeChip(spM.t)} ${roleChip(spM.role)}</span><span class="pb-tag">じぶんの ペット</span></div>
+    const wp=weaponOf(my.id);
+    box.innerHTML=`${boss?'<div class="boss-banner">ボス戦！　ごほうび 豪華（コイン5倍・経験値3倍・とくべつな ざいりょう）</div>':`<p class="lvsub" style="margin:0 0 6px">ボスまで あと ${4-((P.bc||0)%5)}戦</p>`}
+    <div class="pb-vs">
+      <div class="pb-side">${petSprite(my.id,my.form,120,my.dup,my.shiny)}<b>${esc(petName(my))}</b><span class="pb-tag">Lv.${my.lv}　HP ${myHp}${wp?'　武器: '+esc(WNAMES[wp.id][wp.form]):''}</span><span>${typeChip(spM.t)} ${roleChip(spM.role)}</span><span class="pb-tag">じぶんの ペット</span></div>
       <div class="pb-vsmark">VS</div>
-      <div class="pb-side foe">${petSprite(spE.id,formE,120)}<b>${esc(spE.f[formE])}</b><span class="pb-tag">Lv.${lvE}</span><span>${typeChip(spE.t)} ${roleChip(spE.role)}</span><span class="pb-tag">つぎの あいて</span></div>
+      <div class="pb-side foe${boss?' bossside':''}">${petSprite(spE.id,formE,120)}<b>${boss?'<span class="bosschip">BOSS</span> ':''}${esc(spE.f[formE])}</b><span class="pb-tag">Lv.${lvE}　HP ${enHp}</span><span>${typeChip(spE.t)} ${roleChip(spE.role)}</span><span class="pb-tag">つぎの あいて</span></div>
     </div>
     <div class="adv">こちらの こうげき: タイプ ${tmW(mine)}／役割 ${rmW(mineR)}<br>あいての こうげき: タイプ ${tmW(theirs)}／役割 ${rmW(theirsR)}</div>
     <div class="row"><button type="button" id="pbre">べつの あいてを さがす</button></div>
     <label for="pbsel">たたかう ペット（◎ とても有利 ／ ○ 有利 ／ △ 不利 ／ × とても不利）</label>
     <select id="pbsel">${owned.map(p=>`<option value="${p.id}"${p.id===P.active?' selected':''}>${sym(p)} ${esc(petName(p))}　Lv.${p.lv}　凸${p.dup||0}　${esc(PTYPES[PETS_BY[p.id].t][0])}・${esc(ROLES[PETS_BY[p.id].role][0])}</option>`).join('')}</select>
-    <label for="pbd">あいての つよさ</label>
-    <select id="pbd">${DIFFS.map((d,i)=>`<option value="${i}"${i===P.cfg.diff?' selected':''}>${d.n}</option>`).join('')}</select>
+    ${boss?'<p class="lvsub">ボス戦では あいての つよさは 固定です。</p>':`<label for="pbd">あいての つよさ</label>
+    <select id="pbd">${DIFFS.map((x,i)=>`<option value="${i}"${i===P.cfg.diff?' selected':''}>${x.n}</option>`).join('')}</select>`}
     <label class="chk"><input type="checkbox" id="pbb"${P.cfg.block?' checked':''}>ブロック問題（あいての こうげきを 英単語で ふせぐ）</label>
-    <p class="lvsub">出題範囲: ホームで選んだ範囲（${pool.length}語）。わざを使うたびに英単語の問題が出ます。強いわざほど むずかしい問題で、こたえられないと わざは しっぱいし、あいての ターンになります。あいての こうげきは とても いたいので、ブロックと ペット選びが だいじです。</p>
+    <p class="lvsub">出題範囲: ホームで選んだ範囲（${pool.length}語）。わざを使うたびに英単語の問題が出ます。強いわざほど むずかしい問題で、こたえられないと わざは しっぱいし、あいての ターンになります。あいての HPは じぶんの ペットと同じくらい。こうげきは とても いたいので、ブロックと ペット選びが だいじです。</p>
     <div class="lvbox"><b>相性</b><div class="lvsub">タイプ: ほのお→くさ／みず→ほのお／くさ→みず／ひかり⇄やみ（ばつぐん ×1.5）<br>役割: こうげき特化→バフ・デバフ特化→たいきゅう特化→こうげき特化（×1.3）</div></div>
     <button class="main" id="pbgo" style="margin-top:10px">バトル開始！</button>`;
     document.getElementById('pbsel').onchange=e=>{P.active=e.target.value;saveGame();render()};
-    document.getElementById('pbd').onchange=e=>{P.cfg.diff=parseInt(e.target.value,10)||0;saveGame();render()};
+    const dsel=document.getElementById('pbd');if(dsel)dsel.onchange=e=>{P.cfg.diff=parseInt(e.target.value,10)||0;saveGame();render()};
     document.getElementById('pbb').onchange=e=>{P.cfg.block=e.target.checked;saveGame()};
     document.getElementById('pbre').onclick=()=>{PREP=rollEnemy();render()};
     document.getElementById('pbgo').onclick=()=>{
-      const spec={id:PREP.en,lv:lvE};
+      const spec={id:PREP.en,lv:lvE,boss};
       PREP=null;
       pbStart(pool,spec);
     };
@@ -1738,19 +1848,24 @@ function pbPrep(){
 function pbStart(pool,spec){
   const P=PS(),p=P.own[P.active];if(!p)return;
   if(W.length<4){alert('バトルには4語以上のデータが必要です');return}
-  const refLv=Math.max(...Object.values(P.own).map(x=>x.lv));
-  const sp=spec||{id:rollEnemy().en,lv:enemyLv(refLv,P.cfg.diff,0)};
-  PB={myId:p.id,me:mkBattler(p,false),en:mkEnemyFrom(sp.id,sp.lv,P.cfg.diff),pool:[...pool],q:[],turn:1,block:P.cfg.block,ok:0,ng:0,wrong:[],fx:{},startLv:p.lv,diff:P.cfg.diff,rw:DIFFS[P.cfg.diff].rw,maxMiss:DIFFS[P.cfg.diff].miss||0,cb:DIFFS[P.cfg.diff].cb||1,cc:DIFFS[P.cfg.diff].cc||0.04};
+  const boss=spec?!!spec.boss:isBossNext();
+  const d=boss?DIFFS[0]:DIFFS[P.cfg.diff];
+  const me=mkBattler(p,false);
+  const id=spec?spec.id:rollEnemy().en;
+  const lv=spec?spec.lv:Math.max(1,Math.min(MAXLV,p.lv+d.lv));
+  P.bc=(P.bc||0)+1;saveGame();
+  PB={myId:p.id,me,en:mkEnemyFrom(id,lv,P.cfg.diff,me.max,boss),pool:[...pool],q:[],turn:1,block:P.cfg.block,ok:0,ng:0,wrong:[],fx:{},startLv:p.lv,
+    boss,diff:P.cfg.diff,rw:boss?5:d.rw,maxMiss:boss?0:(d.miss||0),cb:1,cc:0.04};
   S={mode:'pb',list:[],i:0,ok:0,wrong:[],dir:'ej',fromWrong:false,pool:[...pool]};
   COMBO=0;
   PS().dex[PB.en.id]=1;
   const e=PB.en;
-  pbMenu('やせいの '+e.name+' が あらわれた！（'+PTYPES[e.type][0]+'・'+ROLES[e.role][0]+'）');
+  pbMenu((boss?'ボスが あらわれた！ ':'やせいの ')+e.name+(boss?'！':' が あらわれた！')+'（'+PTYPES[e.type][0]+'・'+ROLES[e.role][0]+'）');
 }
 function pbField(){
-  const card=(b,side)=>`<div class="pb-card ${side}"><div class="pb-name">${esc(b.name)} <span class="pb-lv">Lv.${b.lv}</span>${b.weapon?' <span class="wico">'+weaponSprite(b.weapon.id,b.weapon.form,34)+'</span>':''}</div><div>${typeChip(b.type)} ${roleChip(b.role)}</div><div class="pb-hp"><i class="${b.hp/b.max<0.25?'low':''}" style="width:${Math.max(0,b.hp)/b.max*100}%"></i></div><div class="pb-hpt">${Math.max(0,b.hp)} / ${b.max}　${modChips(b)}</div></div>`;
+  const card=(b,side)=>`<div class="pb-card ${side}"><div class="pb-name">${b.boss?'<span class="bosschip">BOSS</span> ':''}${esc(b.name)} <span class="pb-lv">Lv.${b.lv}</span>${b.weapon?' <span class="wico">'+weaponSprite(b.weapon.id,b.weapon.form,34,0,b.weapon.shiny)+'</span>':''}</div><div>${typeChip(b.type)} ${roleChip(b.role)}</div><div class="pb-hp"><i class="${b.hp/b.max<0.25?'low':''}" style="width:${Math.max(0,b.hp)/b.max*100}%"></i></div><div class="pb-hpt">${Math.max(0,b.hp)} / ${b.max}　${modChips(b)}</div></div>`;
   const e=PB.en,m=PB.me,fx=PB.fx||{};
-  return`<div class="pb-field"><div class="pb-row">${card(e,'en')}<div class="pb-sprite${fx.en?' hit':''}">${petSprite(e.id,e.form,118)}</div></div><div class="pb-row me"><div class="pb-sprite${fx.me?' hit':''}">${petSprite(m.id,m.form,118,m.dup)}</div>${card(m,'me')}</div></div>`;
+  return`<div class="pb-field"><div class="pb-row">${card(e,'en')}<div class="pb-sprite${fx.en?' hit':''}${e.boss?' boss':''}">${petSprite(e.id,e.form,118,0,false)}</div></div><div class="pb-row me"><div class="pb-sprite${fx.me?' hit':''}">${petSprite(m.id,m.form,118,m.dup,m.shiny)}</div>${card(m,'me')}</div></div>`;
 }
 function pbScreen(panel){
   app.innerHTML=`<div class="head"><span>ペットバトル　ターン${PB.turn}　COMBO ${COMBO}${PB.maxMiss?'　ミス '+PB.ng+'/'+PB.maxMiss:''}</span><button id="pbquit">やめる</button></div>${pbField()}<div id="pbp">${panel}</div>`;
@@ -1796,8 +1911,10 @@ function pbQuestion(kind,w,title,cb){
   const toJa=kind==='e'||kind==='l',key=toJa?'ja':'en';
   const opts=shuffle([w,...shuffle(W.filter(x=>x.id!==w.id&&x[key]!==w[key])).slice(0,3)]);
   const qHtml=kind==='l'?`<div class="row">${spkL(w.en,'聞く')}${spkL(w.en,'ゆっくり','slow')}</div>`:`<div class="q">${esc(toJa?w.en:w.ja)}${toJa?spk(w.en):''}</div>`;
-  panel.innerHTML=`<div class="pb-msg">${esc(title)}</div>${qHtml}<div class="opts">${opts.map(o=>`<button data-i="${o.id}">${esc(o[key])}</button>`).join('')}</div>`;
+  panel.innerHTML=`<div class="pb-msg">${esc(title)}</div>${qHtml}<div class="opts">${opts.map(o=>`<button data-i="${o.id}">${esc(o[key])}</button>`).join('')}</div>${kind==='l'?'<div class="row"><button type="button" id="pbskip">音が聞けない（べつの問題にする）</button></div>':''}`;
   if(kind==='l'&&TTS.ok)speak(w.en);else if(toJa)autoSpeak(w.en);
+  const sk=document.getElementById('pbskip');
+  if(sk)sk.onclick=()=>{answered=true;pbQuestion('j',w,title,cb)};
   panel.querySelectorAll('.opts button').forEach(b=>b.onclick=()=>{
     const ok=+b.dataset.i===w.id;
     b.classList.add(ok?'ok':'ng');
@@ -1812,7 +1929,7 @@ function pbNextRound(){tickMods(PB.me);tickMods(PB.en);PB.turn++;pbMenu()}
 function pbPlayMove(i){
   const mv=PB.me.moves[i];if(!mv||mv.left<=0)return;
   let kind=DK[mv.d];
-  if(kind==='l'&&!TTS.ok)kind='j';
+  if(kind==='l'&&(!TTS.ok||TTS.noListen))kind='j';
   const w=pbWord(mv.d);
   pbQuestion(kind,w,mv.n+'！（むずかしさ '+dots(mv.d)+'）ことばに こたえて わざを はなて！',ok=>pbResolveMine(mv,ok,w));
 }
@@ -1905,6 +2022,8 @@ function pbEnemyHit(mv,ok,w){
   if(me.guard){d=Math.max(1,Math.round(d*(1-me.guard)));me.guard=0;lines.push('まもりのかまえで ダメージを おさえた！')}
   me.hp=Math.max(0,me.hp-d);PB.fx={me:true};
   lines.push(me.name+' は '+d+' ダメージを うけた！');
+  // たおれそうなとき 10%で HP1で たえる
+  if(me.hp<=0&&Math.random()<0.1){me.hp=1;lines.push('ガッツで たえた！ HP 1で のこった！')}
   if(r.tm>1)lines.push('タイプ相性は ばつぐんだ…！');
   if(r.tm<1)lines.push('タイプ相性は いまひとつだ。');
   if(r.rm>1)lines.push('役割相性も ばつぐんだ…！');
@@ -1917,19 +2036,27 @@ function pbEnd(win){
   const wrongWords=PB.wrong.map(i=>byId[i]).filter(Boolean);
   let gain='';
   if(win){
-    const rw=PB.rw||1,coins=Math.round((20+e.lv*2)*rw),xp=Math.round((30+e.lv*4+e.form*10)*rw);
+    const rw=PB.rw||1,xrw=PB.boss?3:rw;
+    const coins=Math.round((20+e.lv*2)*rw),xp=Math.round((30+e.lv*4+e.form*10)*xrw);
     P.wins++;P.dex[e.id]=1;
-    coinAdd(coins,'バトル勝利');
+    coinAdd(coins,PB.boss?'ボス撃破':'バトル勝利');
     const info=petGain(xp,id);
-    gain=`コイン +${coins}　${esc(petName(p))} EXP +${xp}${info&&info.lvUp?'　Lv.'+info.from+' → Lv.'+p.lv:''}${petCanEvolve(p)?'<br><b>しんか できる！ ペット画面で しんかさせよう</b>':''}`;
+    let bonus='';
+    if(PB.boss){
+      const add=(k,n)=>{game.items[k]=(game.items[k]||0)+n};
+      add('p3',2);add('w3',2);bonus='<br><b>ボスの ごほうび:</b> とくせいフード ×2・神鋼 ×2';
+      if(Math.random()<0.3){add('kira',1);bonus+='・キラ化チケット ×1'}
+      if(Math.random()<0.3){const k=Math.random()<0.5?'p4':'w4';add(k,1);bonus+='・'+ITEM_BY[k].n+' ×1'}
+    }
+    gain=`コイン +${coins}　${esc(petName(p))} EXP +${xp}${info&&info.lvUp?'　Lv.'+info.from+' → Lv.'+p.lv:''}${bonus}${petCanEvolve(p)?'<br><b>しんか できる！ ペット画面で しんかさせよう</b>':''}`;
     achCheck();celebrate();
   }else{
     petGain(8,id);
     gain=`${PB.maxMiss&&PB.ng>=PB.maxMiss&&PB.me.hp>0?'ミスが '+PB.maxMiss+'回に なって ちからが つきた…<br>':''}${esc(petName(p))} EXP +8（やられても ことばは おぼえたよ）`;
   }
   saveGame();
-  app.innerHTML=`<h1>${win?'しょうり！':'まけてしまった…'}</h1>
-  <div style="text-align:center">${petSprite(id,p.form,150,p.dup)}</div>
+  app.innerHTML=`<h1>${win?(PB.boss?'ボスを たおした！':'しょうり！'):'まけてしまった…'}</h1>
+  <div style="text-align:center">${petSprite(id,p.form,150,p.dup,p.shiny)}</div>
   <p style="text-align:center">${gain}</p>
   <p class="lvsub" style="text-align:center">こたえた 英単語: 正解 ${PB.ok} ／ まちがい ${PB.ng}</p>
   ${wrongWords.length?`<h2>まちがえた ことば（復習に 入りました）</h2><div class="list">${wrongWords.map(x=>`<div><div style="flex:1"><b>${esc(x.en)}</b>${spk(x.en)} <span>${esc(x.ja)}</span>${nt(x)}</div></div>`).join('')}</div>`:''}
@@ -1941,7 +2068,7 @@ function pbEnd(win){
   PB=null;
 }
 
-const APP_VER='2026-12-13 ペット・武器版 2';
+const APP_VER='2026-12-14 ペット・武器版 3';
 // 必要なファイルが読み込めているか確認(足りないファイル名を表示する)
 function missingFilesHtml(){
   const need=[['tts.js','speak'],['progress.js','statsView'],['modes_extra.js','fb'],['levels.js','xpAdd'],['games.js','hg'],['exam.js','examSetup'],['shop.js','shopView'],['pets.js','petHub']];
@@ -2059,6 +2186,8 @@ function home(){
   document.getElementById('petbtn').onclick=()=>{
     let from=Math.max(1,parseInt(rf.value,10)||1),to=Math.min(maxId,parseInt(rt.value,10)||100);
     if(from>to)[from,to]=[to,from];
+    // ホームに戻っても出題範囲が元に戻らないよう、選択を覚えておく
+    last={rng:r.value,pos:pSel.value,dir:d.value,from,to,tl:parseInt(document.getElementById('tl').value,10)||0};
     let pool;
     if(r.value==='all')pool=W;
     else if(r.value==='wrong')pool=Object.keys(store).map(Number).filter(i=>byId[i]).map(i=>byId[i]);
@@ -2090,6 +2219,7 @@ function home(){
 function start(mode,pool,dir,shuf,fromWrong,initPos='all'){
   if((mode==='qz'||mode==='lc'||mode==='bt')&&W.length<4){alert('4択には4語以上のデータが必要です');return}
   if((mode==='lc'||mode==='lt')&&!TTS.ok){alert('この端末・ブラウザは音声読み上げに対応していません');return}
+  if((mode==='lc'||mode==='lt')&&TTS.noListen){alert('「音が出せない（リスニング問題をスキップする）」がオンです。音声設定でオフにすると、リスニングができます');return}
   const ordered=shuf?shuffle(pool).sort((a,b)=>(game.seen[a.id]||0)-(game.seen[b.id]||0)):[...pool].sort((a,b)=>a.id-b.id);
   S={mode,list:ordered,i:0,ok:0,wrong:[],dir,fromWrong,shuf,initPos,pool:[...pool]};
   stopTA();COMBO=0;
@@ -2256,10 +2386,10 @@ function qz(){
 function ty(listen){
   const w=S.list[S.i];if(!w)return done();
   let rev=0;
-  app.innerHTML=head()+`${listen?`<div class="listen-box">${spkL(w.en,'もう一度聞く')}${spkL(w.en,'ゆっくり聞く','slow')}</div>`:`<div class="q">${esc(w.ja)}${initHint(w)}</div>`}<div class="hint-box" id="hb"></div><input type="text" id="a" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" placeholder="${listen?'聞こえた英単語を入力':'英単語を入力'}"><div class="row"><button class="hbtn" id="hbtn">ヒント</button><button class="unk" id="unk">わからない</button><button class="main" id="go">答え合わせ</button></div><div id="m"></div>`;
+  app.innerHTML=head()+`${listen?`<div class="listen-box">${spkL(w.en,'もう一度聞く')}${spkL(w.en,'ゆっくり聞く','slow')}</div>`:`<div class="q">${esc(w.ja)}${initHint(w)}</div>`}${listen?'<div class="row"><button type="button" id="skipL">音が聞けない（この問題をスキップ）</button></div>':''}<div class="hint-box" id="hb"></div><input type="text" id="a" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" placeholder="${listen?'聞こえた英単語を入力':'英単語を入力'}"><div class="row"><button class="hbtn" id="hbtn">ヒント</button><button class="unk" id="unk">わからない</button><button class="main" id="go">答え合わせ</button></div><div id="m"></div>`;
   const a=document.getElementById('a'),unk=document.getElementById('unk'),goBtn=document.getElementById('go'),hbtn=document.getElementById('hbtn'),hb=document.getElementById('hb');
   a.focus();
-  if(listen)speak(w.en);
+  if(listen){speak(w.en);document.getElementById('skipL').onclick=()=>{S.i++;ty(listen)}}
   hbtn.onclick=()=>{
     rev++;
     hb.textContent=makeMask(w.en,rev);
@@ -2307,8 +2437,9 @@ function ty(listen){
 function lc(){
   const w=S.list[S.i];if(!w)return done();
   const opts=shuffle([w,...shuffle(W.filter(x=>x.id!==w.id&&x.ja!==w.ja)).slice(0,3)]);
-  app.innerHTML=head()+`<div class="listen-box">${spkL(w.en,'もう一度聞く')}${spkL(w.en,'ゆっくり聞く','slow')}</div><div class="opts">${opts.map(o=>`<button data-i="${o.id}">${esc(o.ja)}</button>`).join('')}<button class="unk" id="unk">わからない</button></div><div id="n"></div>`;
+  app.innerHTML=head()+`<div class="listen-box">${spkL(w.en,'もう一度聞く')}${spkL(w.en,'ゆっくり聞く','slow')}</div><div class="opts">${opts.map(o=>`<button data-i="${o.id}">${esc(o.ja)}</button>`).join('')}<button class="unk" id="unk">わからない</button></div><div class="row"><button type="button" id="skipL">音が聞けない（この問題をスキップ）</button></div><div id="n"></div>`;
   speak(w.en);
+  document.getElementById('skipL').onclick=()=>{S.i++;lc()};
   let ans=false;
   const finish=(ok,chosenBtn)=>{
     if(ans)return;ans=true;mark(w,ok);
