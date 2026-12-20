@@ -493,6 +493,11 @@ function fb(){
   const inputs=[...app.querySelectorAll('.bl')],goBtn=document.getElementById('go'),unk=document.getElementById('unk');
   if(TTS.ok)speak(w.en);
   if(inputs[0])inputs[0].focus();
+  setHint(w,()=>{
+    const el=inputs.find(x=>!x.disabled&&x.value.toLowerCase()!==chars[+x.dataset.i].toLowerCase());
+    if(!el)return false;
+    el.value=chars[+el.dataset.i];return true;
+  });
   inputs.forEach((el,k)=>{
     el.oninput=()=>{
       el.value=el.value.slice(-1);
@@ -532,6 +537,7 @@ function taTick(){
   const left=Math.max(0,S.tEnd-Date.now());
   const t=document.getElementById('tm'),b=document.getElementById('tab');
   if(t)t.textContent=Math.ceil(left/1000);
+  if(left<10000&&left>0&&!S.warned){S.warned=true;charaReact('dizzy')}
   if(b)b.style.width=(left/(S.limit*10))+'%';
   if(left<=0){S.over=true;stopTA();doneTimed(true)}
 }
@@ -701,6 +707,11 @@ function lvHtml(){
   return`<div class="lvbox"><div>${game.avatar||'🌱'} <b>Lv.${l}</b>　${esc(titleOf(l))}<span style="float:right">コイン <b>${game.coins||0}</b></span></div><div class="lvbar"><i style="width:${p}%"></i></div><div class="lvsub">次のレベルまで ${hi-game.xp} XP${nx?'　／　次の解放: Lv.'+nx[0]+' '+esc(nx[1]):''}</div></div>`;
 }
 function onAnswer(ok){
+  if(ok&&HINTED){
+    // ヒントを使った正解: コンボはつながらず、経験値は半分
+    game.coins=(game.coins||0)+1;playSnd('ok');petGain(1);xpAdd(5);achCheck();charaReact('ok');
+    return;
+  }
   if(ok){
     COMBO++;if(COMBO>game.bestCombo)game.bestCombo=COMBO;
     game.coins=(game.coins||0)+1;
@@ -709,7 +720,8 @@ function onAnswer(ok){
     playSnd(ms?'cb':'ok');burst(ms);
     petGain(2);
     xpAdd(10+Math.min(COMBO-1,10));
-  }else{COMBO=0;playSnd('ng');xpAdd(2)}
+    charaReact(COMBO>=3?'combo':'ok');
+  }else{COMBO=0;playSnd('ng');xpAdd(2);charaReact('ng')}
   achCheck();
 }
 const ACH=[
@@ -811,6 +823,14 @@ function hg(){
     keys.forEach(b=>{if(b.dataset.k===c){b.disabled=true;b.classList.add('ok')}});
     draw(false);check();
   };
+  setHint(w,()=>{
+    if(fin)return false;
+    const rest=target.filter(c=>!used.has(c));if(!rest.length)return false;
+    const c=rest[Math.floor(Math.random()*rest.length)];
+    used.add(c);
+    keys.forEach(b=>{if(b.dataset.k===c){b.disabled=true;b.classList.add('ok')}});
+    draw(false);check();return true;
+  });
   draw(false);
 }
 
@@ -826,6 +846,7 @@ function bt(){
   app.innerHTML=head()+`<div class="bt-mon"><div class="bt-em" id="btem">${MONS[(S.stage-1)%MONS.length]}</div><div class="bt-bar"><i id="btb" style="width:${S.mhp/S.mmax*100}%"></i></div><div class="bt-info">Stage ${S.stage}　モンスターHP <b id="bthp">${S.mhp}</b> / ${S.mmax}　　あなた <span class="hm-life" style="font-size:20px;letter-spacing:2px">${hearts(S.hearts)}</span></div></div><div class="q">${esc(q)}${ej?spk(w.en):''}</div><div class="opts">${opts.map(o=>`<button data-i="${o.id}">${esc(o[k])}</button>`).join('')}</div>`;
   if(ej)autoSpeak(w.en);
   let ans=false;const SS=S;
+  setHint(w,()=>hint4(app,w.id));
   app.querySelectorAll('.opts button').forEach(b=>b.onclick=()=>{
     if(ans)return;ans=true;
     const ok=+b.dataset.i===w.id;
@@ -957,6 +978,7 @@ function examSetup(pool){
 }
 function examRun(){
   if(!EX)return;
+  clearHint();
   exStop();
   EX.running=true;EX.t0=Date.now();
   const n=EX.qs.length,cfg=EX.cfg;
@@ -1136,7 +1158,7 @@ function playSnd(ev){
     });
   }catch(e){}
 }
-const celebrate=()=>{burst(true);playSnd('lv')};
+const celebrate=()=>{burst(true);playSnd('lv');charaReact('joy')};
 function unlockLabel(){return''}
 const FX=[
  {id:'robot',name:'ロボット',price:60,pitch:0.2,rate:0.8},
@@ -1275,14 +1297,14 @@ function lvView(tab){
 
 /* ===== ペット(ガチャ・育成・バトル) ===== */
 // タイプ: ほのお→くさ / みず→ほのお / くさ→みず / ひかり⇄やみ
-const PTYPES={fire:['ほのお','🔥','#e8602c'],water:['みず','💧','#3b8fd8'],grass:['くさ','🌿','#4a9d4f'],dark:['やみ','🌙','#7a5fc0'],light:['ひかり','✨','#d8a63a'],normal:['ノーマル','⚪','#8a8f8c']};
+const PTYPES={fire:['ほのお','🔥','#e8602c'],water:['みず','💧','#3b8fd8'],grass:['くさ','🌿','#4a9d4f'],dark:['やみ','🌙','#7a5fc0'],light:['ひかり','✨','#d8a63a'],normal:['ノーマル','⚪','#8a8f8c'],rainbow:['にじ','🌈','#c06bd8']};
 const TSTRONG={fire:['grass'],water:['fire'],grass:['water'],dark:['light'],light:['dark']};
 const TROW={fire:0,water:1,grass:2,dark:3,light:4};
 // 役割: こうげき→サポート→たいきゅう→こうげき
-const ROLES={atk:['こうげき特化','⚔️'],tank:['たいきゅう特化','🛡️'],buff:['バフ・デバフ特化','🔮']};
+const ROLES={atk:['こうげき特化','⚔️'],tank:['たいきゅう特化','🛡️'],buff:['バフ・デバフ特化','🔮'],all:['オールラウンド','🌈']};
 const RCOL={atk:0,tank:3,buff:6};
 const RSTRONG={atk:'buff',tank:'atk',buff:'tank'};
-const RMUL={atk:[0.9,1.25,0.85],tank:[1.3,0.8,1.35],buff:[1,0.95,1]};
+const RMUL={atk:[0.9,1.25,0.85],tank:[1.3,0.8,1.35],buff:[1,0.95,1],all:[2.6,2.6,2.6]};
 function typeMul(a,d){
   if((TSTRONG[a]||[]).includes(d))return 1.5;
   if((TSTRONG[d]||[]).includes(a))return 0.67;
@@ -1315,6 +1337,10 @@ const SPDEF=[
 const PETS=SPDEF.map(([t,role,r0,f,sp,ult])=>({id:t+'_'+role,t,role,r:1,r0,f,sp,ult,name:f[0],row:TROW[t],col:RCOL[role]}));
 const starsF=f=>'★'.repeat((f||0)+1);
 const PETS_BY=Object.fromEntries(PETS.map(p=>[p.id,p]));
+const CHARA_NAME='ゆめ';
+const CEX={normal:0,joy:1,smile:2,sad:3,pout:4,tired:5,wow:6,dizzy:7,sleep:8};
+// ひみつのペット: ガチャにも図鑑にも出ない。専用コードを入れた人だけ。進化なし・最強
+PETS_BY.niji={id:'niji',t:'rainbow',role:'all',r:1,r0:1,f:[CHARA_NAME,CHARA_NAME,CHARA_NAME],name:CHARA_NAME,sp:'',ult:'',img:true,hidden:true,row:0,col:0};
 const OLD_R={hiyo:1,sakana:1,mushi:1,neko:1,kuma:2,kitsune:2,tako:2,usagi:2,fukurou:3,kuro:3,rai:3,ryu:3,sui:4,hou:4};
 // ---- 武器(キャラと同じ15種。第1〜第3形態) ----
 const WNAMES={
@@ -1369,9 +1395,9 @@ const itemRows=(kind,maxed)=>ITEMS.filter(x=>x.kind===kind&&(!x.rare||itemCount(
 }).join('');
 
 const RAR=[null,{n:'★',refund:20},{n:'★★',refund:50},{n:'★★★',refund:120},{n:'★★★★',refund:300}];
-const DK={1:'e',2:'j',3:'l',4:'sh',5:'s'};
-const QNAME={e:'英→日（4択）',j:'日→英（4択）',l:'リスニング',sh:'スペル（ヒントあり）',s:'スペル入力'};
-const dots=d=>'●'.repeat(d)+'○'.repeat(5-d);
+const DK={1:'e',2:'j',3:'l',4:'sh',5:'s',6:'dx',7:'s2'};
+const QNAME={e:'英→日（4択）',j:'日→英（4択）',l:'リスニング',sh:'スペル（ヒントあり）',s:'スペル入力',dx:'リスニング書き取り（20秒）',s2:'2語スペル（40秒）'};
+const dots=d=>'●'.repeat(d)+'○'.repeat(Math.max(0,5-d));
 const GACHA_COST=100,MAXLV=60;
 
 function PS(){
@@ -1421,7 +1447,7 @@ function autoEquip(){
 const petNeed=lv=>20+8*lv;
 const formOf=lv=>lv>=36?2:lv>=16?1:0;
 const petName=p=>PETS_BY[p.id].f[p.form];
-const petCanEvolve=p=>formOf(p.lv)>p.form;
+const petCanEvolve=p=>p.id!=='niji'&&formOf(p.lv)>p.form;
 function petStat(p){
   const sp=PETS_BY[p.id],m=RMUL[sp.role];
   const fm=[1,1.22,1.5][p.form],dm=1+0.08*(p.dup||0),sh=p.shiny?1.2:1;
@@ -1535,7 +1561,19 @@ function weaponMoves(sp){
   return[M('w1',n[0],0,3,4,'multi',1,{fx:[{who:'me',stat:'atk',v:1.3,turns:3},{who:'me',stat:'def',v:1.3,turns:3}],label:'こうげき・ぼうぎょUP'}),
          M('w2',n[1],0,4,3,'multi',2,{fx:[{who:'me',stat:'atk',v:1.6,turns:4},{who:'en',stat:'atk',v:0.6,turns:4},{who:'en',stat:'def',v:0.7,turns:4}],label:'じぶんUP＋あいてDOWN'})];
 }
+function nijiMoves(p,noW){
+  const M=(id,n,pow,d,pp,k,x)=>Object.assign({id,n,t:'rainbow',pow,d,pp,k,lv:1,have:true},x||{});
+  const out=[
+    M('n1','にじいろスパーク',130,6,9999,'atk'),
+    M('n2','うさぎのおまじない',0,6,5,'multi',{fx:[{who:'me',stat:'atk',v:1.6,turns:4},{who:'me',stat:'def',v:1.6,turns:4},{who:'en',stat:'atk',v:0.6,turns:4}],heal:0.3,label:'じぶんUP＋あいてDOWN'}),
+    M('n3','ハートのバリア',0,6,6,'guard',{g:0.9,heal:0.15}),
+    M('n4','ゆめのつづき',260,7,2,'atk')
+  ];
+  if(!noW){const wp=weaponOf(p.id);if(wp)weaponMoves(PETS_BY[wp.id]).forEach(m=>out.push({...m,have:wp.form>=m.wf}))}
+  return out;
+}
 function petMoves(p,noW){
+  if(p.id==='niji')return nijiMoves(p,noW);
   const sp=PETS_BY[p.id],T=sp.t,R=sp.role,tm=TMOVES[T],pp=(p.dup||0)>=2?2:0;
   const M=(id,n,t,pow,d,ppb,k,lv,x)=>Object.assign({id,n,t,pow,d,pp:ppb+pp,k,lv},x||{});
   const L=[M('tackle','たいあたり','normal',45,1,99,'atk',1)];
@@ -1557,11 +1595,17 @@ function petMoves(p,noW){
   if(wp)weaponMoves(PETS_BY[wp.id]).forEach(m=>out.push({...m,pp:m.pp+pp,have:wp.form>=m.wf}));
   return out;
 }
-const mvKind=m=>m.k==='atk'?'威力'+m.pow:m.k==='heal'?'かいふく':m.k==='guard'?'ぼうぎょ'+(m.g?'（'+Math.round(m.g*100)+'%カット）':''):m.k==='multi'?m.label:m.k==='buff'?(m.stat==='atk'?'こうげきUP':'ぼうぎょUP'):(m.stat==='atk'?'あいてのこうげきDOWN':'あいてのぼうぎょDOWN');
+const mvKindBase=m=>m.k==='atk'?'威力'+m.pow:m.k==='heal'?'かいふく':m.k==='guard'?'ぼうぎょ'+(m.g?'（'+Math.round(m.g*100)+'%カット）':''):m.k==='multi'?m.label:m.k==='buff'?(m.stat==='atk'?'こうげきUP':'ぼうぎょUP'):(m.stat==='atk'?'あいてのこうげきDOWN':'あいてのぼうぎょDOWN');
+const mvKind=m=>mvKindBase(m)+(m.heal?'＋かいふく':'');
 function typeChip(t){const x=PTYPES[t];return`<span class="tchip" style="background:${x[2]}">${x[1]}${x[0]}</span>`}
 function roleChip(r){const x=ROLES[r];return`<span class="tchip" style="background:#5b6b7a">${x[1]}${x[0]}</span>`}
-function petSprite(id,form,size,dup,shiny){
-  const sp=PETS_BY[id],c=PTYPES[sp.t][2],col=sp.col+form;
+function petSprite(id,form,size,dup,shiny,expr){
+  const sp=PETS_BY[id],c=PTYPES[sp.t][2];
+  if(sp.img){
+    const i=CEX[expr||'normal']||0;
+    return`<span class="petbox f2${shiny?' shiny':''}" style="--pc:${c}"><span class="pspr chara" style="--s:${size}px;background-position:${(i%3)*50}% ${Math.floor(i/3)*50}%"></span>${shiny?'<span class="kira">✨</span>':''}</span>`;
+  }
+  const col=sp.col+form;
   return`<span class="petbox f${form}${shiny?' shiny':''}" style="--pc:${c}"><span class="pspr" style="--s:${size}px;background-position:${col/8*100}% ${sp.row/4*100}%"></span>${(dup||0)>=5?'<span class="crown">👑</span>':''}${shiny?'<span class="kira">✨</span>':''}</span>`;
 }
 const stars=d=>'★'.repeat(d||0)+'☆'.repeat(5-(d||0));
@@ -1703,14 +1747,14 @@ function petDetail(id){
   const sp=PETS_BY[id],st=petStatTotal(p),mv=petMoves(p),need=petNeed(p.lv);
   const canEvo=petCanEvolve(p),maxed=p.lv>=MAXLV;
   const pct=maxed?100:Math.round(p.xp/need*100);
-  const nextEvo=p.form<2?(p.form===0?16:36):0;
+  const nextEvo=sp.hidden?0:(p.form<2?(p.form===0?16:36):0);
   const wp=weaponOf(id),kira=itemCount('kira');
   const wsel=`<select id="pdwsel"><option value="">（そうびしない）</option>${Object.values(P.weapons).map(w=>{const h=holderOf(w.id),ws=PETS_BY[w.id];return`<option value="${w.id}"${wp&&wp.id===w.id?' selected':''}>${esc(WNAMES[w.id][w.form])}　Lv.${w.lv}　${esc(PTYPES[ws.t][0])}・${esc(ROLES[ws.role][0])}${h&&h!==id?'（'+esc(petName(P.own[h]))+' がそうび中）':''}</option>`}).join('')}</select>`;
   app.innerHTML=`<div class="head"><span>${esc(petName(p))}</span><button id="pdback">戻る</button></div>
   <div style="text-align:center;margin:6px 0">${petSprite(id,p.form,170,p.dup,p.shiny)}</div>
-  <div style="text-align:center"><b style="font-size:22px">${esc(petName(p))}${p.shiny?' ✨キラ':''}</b>　<span class="rar">${starsF(p.form)}</span><br>${typeChip(sp.t)} ${roleChip(sp.role)}<br><span class="lvsub">${sp.f.map((f,i)=>i===p.form?'<b>'+esc(f)+'</b>':'<span style="opacity:.5">'+esc(f)+'</span>').join(' ▶ ')}</span></div>
+  <div style="text-align:center"><b style="font-size:22px">${esc(petName(p))}${p.shiny?' ✨キラ':''}</b>　<span class="rar">${starsF(p.form)}</span><br>${typeChip(sp.t)} ${roleChip(sp.role)}<br><span class="lvsub">${(sp.hidden?[sp.f[0]]:sp.f).map((f,i)=>i===p.form?'<b>'+esc(f)+'</b>':'<span style="opacity:.5">'+esc(f)+'</span>').join(' ▶ ')}</span></div>
   <div class="lvbox" style="margin-top:10px"><div><b>Lv.${p.lv}</b>${maxed?'　MAX':'　あと '+(need-p.xp)+' EXP'}<span style="float:right">凸 ${stars(p.dup)}</span></div><div class="lvbar"><i style="width:${pct}%"></i></div><div class="lvsub">HP ${st.hp}　こうげき ${st.atk}　ぼうぎょ ${st.def}${wp?'（武器のボーナスこみ）':''}</div></div>
-  ${canEvo?'<div class="row"><button class="main" id="pdevo">しんかさせる！（★が ふえる）</button></div>':(nextEvo?`<p class="lvsub">Lv.${nextEvo} で しんか できます（★が ふえます）</p>`:'<p class="lvsub">さいしゅう しんかを おえています（★★★）</p>')}
+  ${canEvo?'<div class="row"><button class="main" id="pdevo">しんかさせる！（★が ふえる）</button></div>':(nextEvo?`<p class="lvsub">Lv.${nextEvo} で しんか できます（★が ふえます）</p>`:(sp.hidden?'<p class="lvsub">ひみつの なかま。しんかは しません（さいきょう）</p>':'<p class="lvsub">さいしゅう しんかを おえています（★★★）</p>'))}
   ${kira>0&&!p.shiny?`<div class="row"><button type="button" id="pdkira">キラ化チケットを つかう（もっている ${kira}）</button></div>`:''}
   <p class="lvsub">凸の こうか: 全ステータス +8%/凸　凸2: わざのPP +2　凸4: きゅうしょ(15%)　凸5: 覚醒（👑）</p>
   <h2>そうびの 武器</h2>
@@ -1784,7 +1828,7 @@ const wlen=w=>w.en.replace(/[^a-zA-Z]/g,'').length;
 // むずかしさに合わせて、短い単語〜長い単語を選ぶ
 function pbWord(d){
   if(!PB.q.length)PB.q=shuffle([...PB.pool]).sort((a,b)=>(game.seen[a.id]||0)-(game.seen[b.id]||0));
-  const fit=w=>{const n=wlen(w);return d<=1?n<=6:d===2?n<=9:d===3?true:d===4?(n>=4&&n<=10):n>=7};
+  const fit=w=>{const n=wlen(w);return d<=1?n<=6:d===2?n<=9:d===3?true:d===4?(n>=4&&n<=10):d===5?n>=7:d===6?n>=8:n>=9};
   let idx=PB.q.findIndex((w,i)=>i<40&&fit(w));
   if(idx<0)idx=0;
   return PB.q.splice(idx,1)[0];
@@ -1860,12 +1904,19 @@ function pbStart(pool,spec){
   COMBO=0;
   PS().dex[PB.en.id]=1;
   const e=PB.en;
+  if(boss)charaReact('wow');
   pbMenu((boss?'ボスが あらわれた！ ':'やせいの ')+e.name+(boss?'！':' が あらわれた！')+'（'+PTYPES[e.type][0]+'・'+ROLES[e.role][0]+'）');
+}
+function nijiExpr(b){
+  if(b.hp<=0)return 'tired';
+  if(PB&&PB.fx&&PB.fx.me)return 'sad';
+  if(b.hp<b.max*0.3)return 'dizzy';
+  return 'normal';
 }
 function pbField(){
   const card=(b,side)=>`<div class="pb-card ${side}"><div class="pb-name">${b.boss?'<span class="bosschip">BOSS</span> ':''}${esc(b.name)} <span class="pb-lv">Lv.${b.lv}</span>${b.weapon?' <span class="wico">'+weaponSprite(b.weapon.id,b.weapon.form,34,0,b.weapon.shiny)+'</span>':''}</div><div>${typeChip(b.type)} ${roleChip(b.role)}</div><div class="pb-hp"><i class="${b.hp/b.max<0.25?'low':''}" style="width:${Math.max(0,b.hp)/b.max*100}%"></i></div><div class="pb-hpt">${Math.max(0,b.hp)} / ${b.max}　${modChips(b)}</div></div>`;
   const e=PB.en,m=PB.me,fx=PB.fx||{};
-  return`<div class="pb-field"><div class="pb-row">${card(e,'en')}<div class="pb-sprite${fx.en?' hit':''}${e.boss?' boss':''}">${petSprite(e.id,e.form,118,0,false)}</div></div><div class="pb-row me"><div class="pb-sprite${fx.me?' hit':''}">${petSprite(m.id,m.form,118,m.dup,m.shiny)}</div>${card(m,'me')}</div></div>`;
+  return`<div class="pb-field"><div class="pb-row">${card(e,'en')}<div class="pb-sprite${fx.en?' hit':''}${e.boss?' boss':''}">${petSprite(e.id,e.form,118,0,false)}</div></div><div class="pb-row me"><div class="pb-sprite${fx.me?' hit':''}">${petSprite(m.id,m.form,118,m.dup,m.shiny,m.id==='niji'?nijiExpr(m):undefined)}</div>${card(m,'me')}</div></div>`;
 }
 function pbScreen(panel){
   app.innerHTML=`<div class="head"><span>ペットバトル　ターン${PB.turn}　COMBO ${COMBO}${PB.maxMiss?'　ミス '+PB.ng+'/'+PB.maxMiss:''}</span><button id="pbquit">やめる</button></div>${pbField()}<div id="pbp">${panel}</div>`;
@@ -1882,29 +1933,69 @@ function pbMenu(msg){
   app.querySelectorAll('[data-mv]').forEach(b=>b.onclick=()=>pbPlayMove(+b.dataset.mv));
 }
 function pbShowResult(lines,w,ok,next){
-  const learn=w?`<div class="pb-learn ${ok?'ok':'ng'}"><b>${esc(w.en)}</b>${spk(w.en)}　${esc(w.ja)}${nt(w)}</div>`:'';
+  const ws=w?(Array.isArray(w)?w:[w]):[];
+  const learn=ws.map(x=>`<div class="pb-learn ${ok?'ok':'ng'}"><b>${esc(x.en)}</b>${spk(x.en)}　${esc(x.ja)}${nt(x)}</div>`).join('');
   pbScreen(`<div class="pb-msg">${lines.map(esc).join('<br>')}</div>${learn}<div class="row"><button class="main" id="pbnx">つぎへ</button></div>`);
-  if(w)autoSpeak(w.en);
+  if(ws.length)autoSpeak(ws[0].en);
   document.getElementById('pbnx').onclick=next;
 }
 function pbQuestion(kind,w,title,cb){
   const panel=document.getElementById('pbp');
-  let answered=false;
-  const finish=ok=>{
-    if(answered)return;answered=true;document.onkeydown=null;
-    mark(w,ok);
-    if(ok)PB.ok++;else{PB.ng++;if(!PB.wrong.includes(w.id))PB.wrong.push(w.id)}
-    cb(ok);
+  let answered=false,timer=0;
+  const clr=()=>{clearInterval(timer);timer=0};
+  const finishList=res=>{
+    if(answered)return;answered=true;clr();document.onkeydown=null;
+    res.forEach(([ww,ok])=>{
+      mark(ww,ok);
+      if(ok)PB.ok++;else{PB.ng++;if(!PB.wrong.includes(ww.id))PB.wrong.push(ww.id)}
+    });
+    cb(res.every(r=>r[1]));
   };
-  if(kind==='s'||kind==='sh'){
+  const finish=ok=>finishList([[w,ok]]);
+  const nz=t=>String(t).toLowerCase().replace(/[()（）]/g,' ').replace(/\s+/g,' ').trim();
+  // 制限時間つきの問題(ひみつのペットの技)
+  const timed=(sec,onTime)=>{
+    const t0=Date.now();
+    timer=setInterval(()=>{
+      const bar=document.getElementById('pbtm');
+      if(!bar||answered){clr();return}
+      const left=Math.max(0,sec*1000-(Date.now()-t0));
+      bar.style.width=(left/(sec*10))+'%';
+      if(left<=0){clr();onTime()}
+    },100);
+  };
+  const bar='<div class="bar"><i id="pbtm" style="width:100%;background:var(--bad)"></i></div>';
+  const inputHtml=(id,ph)=>`<input type="text" id="${id}" placeholder="${ph}" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off">`;
+  if(kind==='s2'){
+    const [a,b]=w;
+    panel.innerHTML=`<div class="pb-msg">${esc(title)}</div>${bar}<div class="pb-q"><div class="q">1）${esc(a.ja)}</div>${inputHtml('pbin1','1つめの 英単語')}<div class="q">2）${esc(b.ja)}</div>${inputHtml('pbin2','2つめの 英単語')}<div class="row"><button id="pbno">わからない</button><button class="main" id="pbgo2">こうげき！</button></div></div>`;
+    const i1=document.getElementById('pbin1'),i2=document.getElementById('pbin2');
+    const go=()=>finishList([[a,nz(i1.value)===nz(a.en)],[b,nz(i2.value)===nz(b.en)]]);
+    document.getElementById('pbgo2').onclick=go;
+    document.getElementById('pbno').onclick=()=>finishList([[a,false],[b,false]]);
+    timed(40,go);
+    setHint(w,n=>hintType(nz(i1.value)===nz(a.en)?i2:i1,nz(i1.value)===nz(a.en)?b:a,n));
+    i1.focus();
+    return;
+  }
+  if(kind==='dx'||kind==='s'||kind==='sh'){
     const chars=[...w.en];
-    const pat=kind==='sh'?`<div class="hint-box" style="font-size:26px;letter-spacing:4px;text-align:center">${esc(chars.map((c,i)=>(i===0||!/[a-zA-Z]/.test(c))?c:'_').join(' '))}</div>`:'';
-    panel.innerHTML=`<div class="pb-msg">${esc(title)}</div><div class="pb-q"><div class="q">${esc(w.ja)}</div>${pat}<input type="text" id="pbin" placeholder="英単語を入力" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off"><div class="row"><button id="pbno">わからない</button><button class="main" id="pbgo2">こうげき！</button></div></div>`;
-    const nz=t=>String(t).toLowerCase().replace(/[()（）]/g,' ').replace(/\s+/g,' ').trim();
+    const canHear=TTS.ok&&!TTS.noListen;
+    let head='',sec=0;
+    if(kind==='dx'){
+      sec=20;
+      head=canHear?`<div class="row">${spkL(w.en,'聞く')}${spkL(w.en,'ゆっくり','slow')}</div><p class="lvsub" style="text-align:center">聞こえた 英単語を 書こう</p>`:`<div class="q">${esc(w.ja)}</div>`;
+    }else{
+      head=`<div class="q">${esc(w.ja)}</div>`+(kind==='sh'?`<div class="hint-box" style="font-size:26px;letter-spacing:4px;text-align:center">${esc(chars.map((c,i)=>(i===0||!/[a-zA-Z]/.test(c))?c:'_').join(' '))}</div>`:'');
+    }
+    panel.innerHTML=`<div class="pb-msg">${esc(title)}</div>${sec?bar:''}<div class="pb-q">${head}${inputHtml('pbin','英単語を入力')}<div class="row"><button id="pbno">わからない</button><button class="main" id="pbgo2">こうげき！</button></div></div>`;
     const go=()=>finish(nz(document.getElementById('pbin').value)===nz(w.en));
     document.getElementById('pbgo2').onclick=go;
     document.getElementById('pbno').onclick=()=>finish(false);
     document.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();go()}};
+    if(kind==='dx'&&canHear)speak(w.en);
+    if(sec)timed(sec,go);
+    setHint(w,n=>hintType(document.getElementById('pbin'),w,n));
     document.getElementById('pbin').focus();
     return;
   }
@@ -1913,6 +2004,7 @@ function pbQuestion(kind,w,title,cb){
   const qHtml=kind==='l'?`<div class="row">${spkL(w.en,'聞く')}${spkL(w.en,'ゆっくり','slow')}</div>`:`<div class="q">${esc(toJa?w.en:w.ja)}${toJa?spk(w.en):''}</div>`;
   panel.innerHTML=`<div class="pb-msg">${esc(title)}</div>${qHtml}<div class="opts">${opts.map(o=>`<button data-i="${o.id}">${esc(o[key])}</button>`).join('')}</div>${kind==='l'?'<div class="row"><button type="button" id="pbskip">音が聞けない（べつの問題にする）</button></div>':''}`;
   if(kind==='l'&&TTS.ok)speak(w.en);else if(toJa)autoSpeak(w.en);
+  setHint(w,()=>hint4(panel,w.id));
   const sk=document.getElementById('pbskip');
   if(sk)sk.onclick=()=>{answered=true;pbQuestion('j',w,title,cb)};
   panel.querySelectorAll('.opts button').forEach(b=>b.onclick=()=>{
@@ -1930,7 +2022,7 @@ function pbPlayMove(i){
   const mv=PB.me.moves[i];if(!mv||mv.left<=0)return;
   let kind=DK[mv.d];
   if(kind==='l'&&(!TTS.ok||TTS.noListen))kind='j';
-  const w=pbWord(mv.d);
+  const w=kind==='s2'?[pbWord(6),pbWord(7)]:pbWord(mv.d);
   pbQuestion(kind,w,mv.n+'！（むずかしさ '+dots(mv.d)+'）ことばに こたえて わざを はなて！',ok=>pbResolveMine(mv,ok,w));
 }
 // こたえられなかった場合は、わざが しっぱいして あいての ターンになる
@@ -1967,6 +2059,7 @@ function pbResolveMine(mv,ok,w){
   }else if(mv.k==='guard'){
     me.guard=mv.g||0.6;
     lines.push(me.name+' は みを まもっている！（つぎの ダメージ '+Math.round(me.guard*100)+'%カット）');
+    if(mv.heal){const h=Math.round(me.max*mv.heal);me.hp=Math.min(me.max,me.hp+h);lines.push(h+' かいふくした！')}
   }else if(mv.k==='buff'){
     pbFx(me,en,[{who:'me',stat:mv.stat,v:mv.v,turns:mv.turns}]).forEach(l=>lines.push(l));
   }else if(mv.k==='debuff'){
@@ -1975,6 +2068,7 @@ function pbResolveMine(mv,ok,w){
     lines.push(me.name+' の '+mv.n+'！');
     pbFx(me,en,mv.fx).forEach(l=>lines.push(l));
     if(mv.g){me.guard=mv.g;lines.push('さらに みを まもっている！')}
+    if(mv.heal){const h=Math.round(me.max*mv.heal);me.hp=Math.min(me.max,me.hp+h);lines.push(h+' かいふくした！')}
   }
   pbShowResult(lines,w,ok,()=>{if(en.hp<=0)return pbEnd(true);if(PB.maxMiss&&PB.ng>=PB.maxMiss)return pbEnd(false);pbEnemyTurn()});
 }
@@ -2051,12 +2145,12 @@ function pbEnd(win){
     gain=`コイン +${coins}　${esc(petName(p))} EXP +${xp}${info&&info.lvUp?'　Lv.'+info.from+' → Lv.'+p.lv:''}${bonus}${petCanEvolve(p)?'<br><b>しんか できる！ ペット画面で しんかさせよう</b>':''}`;
     achCheck();celebrate();
   }else{
-    petGain(8,id);
+    petGain(8,id);charaReact('tired');
     gain=`${PB.maxMiss&&PB.ng>=PB.maxMiss&&PB.me.hp>0?'ミスが '+PB.maxMiss+'回に なって ちからが つきた…<br>':''}${esc(petName(p))} EXP +8（やられても ことばは おぼえたよ）`;
   }
   saveGame();
   app.innerHTML=`<h1>${win?(PB.boss?'ボスを たおした！':'しょうり！'):'まけてしまった…'}</h1>
-  <div style="text-align:center">${petSprite(id,p.form,150,p.dup,p.shiny)}</div>
+  <div style="text-align:center">${petSprite(id,p.form,150,p.dup,p.shiny,win?'joy':'tired')}</div>
   <p style="text-align:center">${gain}</p>
   <p class="lvsub" style="text-align:center">こたえた 英単語: 正解 ${PB.ok} ／ まちがい ${PB.ng}</p>
   ${wrongWords.length?`<h2>まちがえた ことば（復習に 入りました）</h2><div class="list">${wrongWords.map(x=>`<div><div style="flex:1"><b>${esc(x.en)}</b>${spk(x.en)} <span>${esc(x.ja)}</span>${nt(x)}</div></div>`).join('')}</div>`:''}
@@ -2068,7 +2162,175 @@ function pbEnd(win){
   PB=null;
 }
 
-const APP_VER='2026-12-14 ペット・武器版 3';
+/* ===== 常駐キャラ・ヒント・ひみつのペット ===== */
+const NIJI_HASH='97fe3c11b64b3424760abe986494e7ef920aa628ff22f23138fb1d36b4b80d78';
+const HINT_COST=100;
+const CHARA_LINES={
+ ok:['やったー！','ナイス！','いいね〜！','せいかーい！','その調子！'],
+ combo:['すごっ、連続だよ！？','コンボきてるー！','とまらないね！'],
+ ng:['あっ、おしい…','ドンマイ！つぎいこっ','むぅ…まぁいっか','だいじょうぶ、だいじょうぶ！'],
+ pout:['もうっ、ちゃんと見てよ〜'],
+ tired:['ちょっとつかれた…きゅうけいする？'],
+ wow:['えっ、ボス！？','わっ！？'],
+ dizzy:['あわわ、じかんがない〜！'],
+ sleep:['Zzz…'],
+ wake:['わっ、おきてる おきてる！'],
+ joy:['やったー！おめでとう！','だいせいこう〜！'],
+ hello:['きょうも がんばろっ！','いっしょに やろ〜！'],
+ hint:['ヒントだよ〜！','こっそり おしえるね'],
+ broke:['コイン たりないよ〜…（100コイン）'],
+ none:['いまは ヒントいらないよ〜'],
+ used:['もう ヒントは つかいきったよ〜']
+};
+const pickL=k=>{const a=CHARA_LINES[k];return a[Math.floor(Math.random()*a.length)]};
+function CH(){game.chara=game.chara||{hidden:false,size:'m'};return game.chara}
+const chSize=()=>({s:72,m:96,l:128}[CH().size]||96);
+let chEl=null,chTimer=0,chLast=Date.now(),chSleep=false,chWrong=0,chHello=false,chMenuEl=null;
+
+function charaMount(){
+  if(chEl){charaRefresh();return}
+  chEl=document.createElement('div');chEl.id='chara';
+  chEl.innerHTML='<div class="cb" id="cbub"></div><div class="cf" id="cface"></div>';
+  document.body.appendChild(chEl);
+  chEl.onclick=()=>charaMenu();
+  charaRefresh();charaFace('normal');
+}
+function charaRefresh(){
+  if(!chEl)return;
+  chEl.style.display=CH().hidden?'none':'block';
+  const f=document.getElementById('cface');
+  if(f){const s=chSize();f.style.width=s+'px';f.style.height=s+'px'}
+}
+function charaFace(ex){
+  const f=document.getElementById('cface');if(!f)return;
+  const i=CEX[ex]||0;
+  f.style.backgroundPosition=(i%3)*50+'% '+Math.floor(i/3)*50+'%';
+}
+function charaSay(ex,text,ms){
+  if(!chEl||CH().hidden)return;
+  charaFace(ex);
+  const b=document.getElementById('cbub');
+  if(b){b.textContent=text||'';b.style.opacity=text?1:0}
+  clearTimeout(chTimer);
+  if(ms!==0)chTimer=setTimeout(()=>{if(!chSleep){charaFace('normal');const bb=document.getElementById('cbub');if(bb)bb.style.opacity=0}},ms||2600);
+}
+function charaReact(kind){
+  if(chSleep){chSleep=false}
+  chLast=Date.now();
+  if(kind==='ok'){chWrong=0;charaSay(Math.random()<0.5?'joy':'smile',pickL('ok'))}
+  else if(kind==='combo'){chWrong=0;charaSay('joy',pickL('combo'))}
+  else if(kind==='ng'){chWrong++;if(chWrong>=4)charaSay('tired',pickL('tired'));else if(chWrong>=2)charaSay('pout',pickL('pout'));else charaSay('sad',pickL('ng'))}
+  else if(kind==='joy')charaSay('joy',pickL('joy'),3200);
+  else if(kind==='tired')charaSay('tired',pickL('tired'),3200);
+  else if(kind==='wow')charaSay('wow',pickL('wow'),3000);
+  else if(kind==='dizzy')charaSay('dizzy',pickL('dizzy'),3000);
+  else if(kind==='hello')charaSay('smile',pickL('hello'),3000);
+}
+// しばらく何もしないと、ねむってしまう
+setInterval(()=>{if(!chSleep&&chEl&&!CH().hidden&&Date.now()-chLast>90000){chSleep=true;charaSay('sleep',pickL('sleep'),0)}},5000);
+['pointerdown','keydown'].forEach(e=>document.addEventListener(e,()=>{
+  if(chSleep){chSleep=false;chLast=Date.now();charaSay('wow',pickL('wake'),2200)}else chLast=Date.now();
+},true));
+
+function charaMenuClose(){if(chMenuEl){try{chMenuEl.remove()}catch(e){}chMenuEl=null}}
+function charaMenu(){
+  chLast=Date.now();
+  if(chMenuEl){charaMenuClose();return}
+  const m=document.createElement('div');m.id='charaMenu';chMenuEl=m;
+  m.innerHTML=`<b>${CHARA_NAME}</b><button type="button" id="chHint">ヒントを もらう（${HINT_COST}コイン）</button><button type="button" id="chSize">おおきさ: ${({s:'小',m:'中',l:'大'})[CH().size]||'中'}</button><button type="button" id="chHide">かくす</button><button type="button" id="chClose">とじる</button>`;
+  document.body.appendChild(m);
+  document.getElementById('chHint').onclick=()=>{charaMenuClose();useHint()};
+  document.getElementById('chSize').onclick=()=>{const c=CH();c.size=c.size==='s'?'m':c.size==='m'?'l':'s';saveGame();charaRefresh();charaMenuClose();charaMenu()};
+  document.getElementById('chHide').onclick=()=>{CH().hidden=true;saveGame();charaRefresh();charaMenuClose();toast('キャラは ホームの「キャラの 設定」で また出せます')};
+  document.getElementById('chClose').onclick=()=>charaMenuClose();
+}
+
+/* ---- ヒント(キャラをタップ) ---- */
+const HINT={ids:[],fn:null,left:0,used:false};
+let HINTED=false;
+function setHint(w,fn){HINT.ids=(Array.isArray(w)?w:[w]).map(x=>x.id);HINT.fn=fn;HINT.left=2;HINT.used=false}
+function clearHint(){HINT.ids=[];HINT.fn=null;HINT.left=0;HINT.used=false}
+function useHint(){
+  charaMount();chLast=Date.now();
+  if(!HINT.fn){charaSay('normal',pickL('none'));return false}
+  if(HINT.left<=0){charaSay('normal',pickL('used'));return false}
+  if((game.coins||0)<HINT_COST){charaSay('sad',pickL('broke'));return false}
+  const r=HINT.fn(3-HINT.left);
+  if(r===false){charaSay('normal','もう こたえたみたい…');return false}
+  game.coins-=HINT_COST;HINT.left--;HINT.used=true;saveGame();
+  toast('-'+HINT_COST+'コイン','dm');playSnd('ok');charaSay('smile',pickL('hint'));
+  return true;
+}
+// 4択: まちがいの選択肢を2つ消す
+function hint4(root,correctId){
+  const all=[...root.querySelectorAll('.opts button[data-i]')];
+  if(!all.length||all.some(b=>b.classList.contains('ok')||b.classList.contains('ng')))return false;
+  const wrong=all.filter(b=>+b.dataset.i!==correctId&&!b.disabled);
+  if(!wrong.length)return false;
+  shuffle(wrong).slice(0,Math.min(2,wrong.length)).forEach(b=>{b.disabled=true;b.classList.add('gone')});
+  return true;
+}
+// 入力: 1回目は先頭の2文字、2回目は先頭の4文字まで書いてくれる
+function hintType(el,w,n){
+  if(!el||el.disabled)return false;
+  const t=w.en,len=Math.min(t.length-1,n===1?2:4);
+  if(len<1)return false;
+  el.value=t.slice(0,len);
+  try{el.focus()}catch(e){}
+  return true;
+}
+
+/* ---- ひみつのペット(コードを入れた人だけ) ---- */
+async function sha256hex(t){
+  const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(t));
+  return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('');
+}
+async function trySecret(code){
+  try{
+    if(!(window.crypto&&crypto.subtle))return 'nocrypto';
+    const h=await sha256hex(String(code).trim());
+    if(h!==NIJI_HASH)return 'ng';
+    const P=PS();
+    if(P.own.niji)return 'have';
+    P.own.niji={id:'niji',lv:60,xp:0,dup:0,form:0};
+    if(!P.active)P.active='niji';
+    saveGame();
+    return 'ok';
+  }catch(e){return 'err'}
+}
+
+/* ---- ホーム画面での設定・起動 ---- */
+function charaSettingsHtml(){
+  const c=CH();
+  const o=(v,t)=>`<option value="${v}"${c.size===v?' selected':''}>${t}</option>`;
+  return`<details class="set"><summary>キャラの 設定</summary>
+  <label class="chk"><input type="checkbox" id="chShow"${c.hidden?'':' checked'}>${CHARA_NAME}を 画面に 表示する</label>
+  <label for="chSizeSel">おおきさ</label><select id="chSizeSel">${o('s','小')}${o('m','中')}${o('l','大')}</select>
+  <p class="lvsub">${CHARA_NAME}を タップすると、${HINT_COST}コインで ヒントを もらえます（1問に2回まで）。ヒントを使うと コンボは つながらず、経験値は 半分です。</p></details>`;
+}
+function initCharaUI(){
+  charaMount();charaRefresh();
+  const g=id=>document.getElementById(id);
+  const sh=g('chShow'),sz=g('chSizeSel');
+  if(sh)sh.onchange=()=>{CH().hidden=!sh.checked;saveGame();charaRefresh()};
+  if(sz)sz.onchange=()=>{CH().size=sz.value;saveGame();charaRefresh()};
+  // バージョン表示を7回タップすると、コード入力
+  const v=g('verTap');let n=0,t0=0;
+  if(v)v.onclick=async()=>{
+    const now=Date.now();if(now-t0>3000)n=0;t0=now;n++;
+    if(n<7)return;
+    n=0;
+    const code=prompt('ひみつの コードを 入力してください');
+    if(!code)return;
+    const r=await trySecret(code);
+    if(r==='ok'){toast('ひみつの なかまが くわわった！','lv');celebrate();charaSay('joy','えっ、わたし… なかまに なっていいの！？',3500)}
+    else if(r==='have')toast('もう なかまに なっています');
+    else toast('コードが ちがいます','dm');
+  };
+  if(!chHello){chHello=true;setTimeout(()=>charaReact('hello'),600)}
+}
+
+const APP_VER='2026-12-16 ペット・武器版 4';
 // 必要なファイルが読み込めているか確認(足りないファイル名を表示する)
 function missingFilesHtml(){
   const need=[['tts.js','speak'],['progress.js','statsView'],['modes_extra.js','fb'],['levels.js','xpAdd'],['games.js','hg'],['exam.js','examSetup'],['shop.js','shopView'],['pets.js','petHub']];
@@ -2098,7 +2360,7 @@ const TEST_MODES={fc:'フラッシュカード',qz:'4択クイズ',ty:'日→英
 const MODES={...TEST_MODES,ls:'単語一覧・流し見'};
 
 function home(){
-  stopTA();prStop();document.onkeydown=null;
+  clearHint();stopTA();prStop();document.onkeydown=null;
   if(EX&&EX.running)exPause();
   exStop();
   if(!W.length)return lockScreen();
@@ -2152,8 +2414,8 @@ function home(){
   <button class="sub-main" id="shopbtn">ショップ（背景・特殊な声・育成素材）</button>
   <button class="sub-main" id="exbtn">模擬テスト（マークシート）</button>
   <button class="sub-main" id="stbtn">学習記録</button>
-  <h2>間違えた問題</h2><button id="rv">一覧を見る(${n}語)</button>${ttsSettingsHtml()}
-  ${missingFilesHtml()}<p class="lvsub" style="text-align:center;margin-top:24px">バージョン ${APP_VER}</p>`;
+  <h2>間違えた問題</h2><button id="rv">一覧を見る(${n}語)</button>${ttsSettingsHtml()}${charaSettingsHtml()}
+  ${missingFilesHtml()}<p class="lvsub" style="text-align:center;margin-top:24px"><span id="verTap">バージョン ${APP_VER}</span></p>`;
   document.getElementById('lk').onclick=()=>{
     W=[];byId={};NOTES={};
     lockScreen();
@@ -2214,6 +2476,7 @@ function home(){
   };
   const dg=document.getElementById('dueGo');if(dg)dg.onclick=()=>{last.tl=parseInt(document.getElementById('tl').value,10)||0;start('qz',dueList,d.value,true,false)};
   initTtsSettings();
+  initCharaUI();
 }
 
 function start(mode,pool,dir,shuf,fromWrong,initPos='all'){
@@ -2222,7 +2485,7 @@ function start(mode,pool,dir,shuf,fromWrong,initPos='all'){
   if((mode==='lc'||mode==='lt')&&TTS.noListen){alert('「音が出せない（リスニング問題をスキップする）」がオンです。音声設定でオフにすると、リスニングができます');return}
   const ordered=shuf?shuffle(pool).sort((a,b)=>(game.seen[a.id]||0)-(game.seen[b.id]||0)):[...pool].sort((a,b)=>a.id-b.id);
   S={mode,list:ordered,i:0,ok:0,wrong:[],dir,fromWrong,shuf,initPos,pool:[...pool]};
-  stopTA();COMBO=0;
+  stopTA();COMBO=0;clearHint();
   const limit=TIMED.has(mode)?(last.tl||0):0;
   if(limit){S.limit=limit;S.tStart=Date.now();S.tEnd=S.tStart+limit*1000;taTimer=setInterval(taTick,200)}
   run();
@@ -2233,8 +2496,11 @@ function head(){
   return`<div class="head"><span>${MODES[S.mode]} ${Math.min(S.i+1,S.list.length)} / ${S.list.length}</span><button onclick="home()">終了</button></div><div class="bar"><i style="width:${S.i/S.list.length*100}%"></i></div>`;
 }
 function mark(w,ok){
+  HINTED=HINT.used&&HINT.ids.includes(w.id);
   game.seen[w.id]=Date.now();
   srsMark(w.id,ok);statAdd(ok);onAnswer(ok);
+  HINT.ids=HINT.ids.filter(x=>x!==w.id);if(!HINT.ids.length)clearHint();
+  HINTED=false;
   if(ok){S.ok++;if(S.fromWrong){delete store[w.id];save()}}
   else{if(!S.wrong.includes(w.id))S.wrong.push(w.id);store[w.id]=(store[w.id]||0)+1;save()}
 }
@@ -2361,6 +2627,7 @@ function qz(){
   app.innerHTML=head()+`<div class="q">${esc(q)}${ej?spk(w.en):initHint(w)}</div>${ej?'':'<div class="hint-box" id="hb"></div>'}<div class="opts">${opts.map(o=>`<button data-i="${o.id}">${esc(o[k])}</button>`).join('')}${ej?'':'<button class="hbtn" id="hbtn">ヒント（頭文字）</button>'}<button class="unk" id="unk">わからない</button></div><div id="n"></div>`;
   let ans=false;
   if(ej)autoSpeak(w.en);
+  setHint(w,()=>hint4(app,w.id));
   const hbtn=document.getElementById('hbtn'),hb=document.getElementById('hb');
   if(hbtn){
     hbtn.onclick=()=>{
@@ -2390,6 +2657,7 @@ function ty(listen){
   const a=document.getElementById('a'),unk=document.getElementById('unk'),goBtn=document.getElementById('go'),hbtn=document.getElementById('hbtn'),hb=document.getElementById('hb');
   a.focus();
   if(listen){speak(w.en);document.getElementById('skipL').onclick=()=>{S.i++;ty(listen)}}
+  setHint(w,n=>hintType(a,w,n));
   hbtn.onclick=()=>{
     rev++;
     hb.textContent=makeMask(w.en,rev);
@@ -2440,6 +2708,7 @@ function lc(){
   app.innerHTML=head()+`<div class="listen-box">${spkL(w.en,'もう一度聞く')}${spkL(w.en,'ゆっくり聞く','slow')}</div><div class="opts">${opts.map(o=>`<button data-i="${o.id}">${esc(o.ja)}</button>`).join('')}<button class="unk" id="unk">わからない</button></div><div class="row"><button type="button" id="skipL">音が聞けない（この問題をスキップ）</button></div><div id="n"></div>`;
   speak(w.en);
   document.getElementById('skipL').onclick=()=>{S.i++;lc()};
+  setHint(w,()=>hint4(app,w.id));
   let ans=false;
   const finish=(ok,chosenBtn)=>{
     if(ans)return;ans=true;mark(w,ok);
