@@ -2280,7 +2280,10 @@ function charaDrag(){
     CH().pos={x:lim((d.l+dx)/mx),y:lim((d.t+dy)/my)};charaPlace();
   };
   chEl.onpointerup=chEl.onpointercancel=()=>{if(d&&moved)saveGame();d=null};
-  chEl.onclick=()=>{if(!chMoving&&!moved)charaMenu();moved=false};
+  chEl.onclick=()=>{
+    if(!chMoving&&!moved){if(chWakeTap){charaQuiz('寝起きテスト',chDreams);chDreams=[]}else charaMenu()}
+    chWakeTap=moved=false;
+  };
   addEventListener('resize',charaRefresh);
 }
 function charaRefresh(){
@@ -2324,6 +2327,15 @@ function charaSay(ex,text,ms){
   clearTimeout(chTimer);
   if(ms!==0)chTimer=setTimeout(()=>{if(!chSleep){charaFace('normal');const bb=document.getElementById('cbub');if(bb)bb.style.opacity=0}},ms||2600);
 }
+function charaGreet(){
+  const h=new Date().getHours(),c=CH(),away=c.last?Math.floor((Date.now()-c.last)/864e5):0;
+  c.last=Date.now();saveGame();
+  if(away>=2)return `${away}日ぶりだね…さみしかったよ〜`;
+  if(h>=5&&h<11)return 'おはよう！朝の暗記は はかどるよ';
+  if(h>=11&&h<17)return 'こんにちは！ちょっと 単語やっていこ？';
+  if(h>=17&&h<22)return 'こんばんは！今日の復習しよっか';
+  return '夜ふかしさんだね。ちょっとだけ やろっか';
+}
 function charaReact(kind){
   if(chSleep){chSleep=false}
   chLast=Date.now();
@@ -2339,7 +2351,7 @@ function charaReact(kind){
   else if(kind==='tired'){charaSay('tired',pickL('tired'),3400);charaAnim('cry',3,300)}
   else if(kind==='wow')charaSay('wow',pickL('wow'),3000);
   else if(kind==='dizzy')charaSay('dizzy',pickL('dizzy'),3000);
-  else if(kind==='hello'){charaSay('smile',pickL('hello'),3000);charaAnim('sway',2,320)}
+  else if(kind==='hello'){charaSay('smile',charaGreet(),4000);charaAnim('sway',2,320)}
 }
 /* ---- 定期的なおしゃべり ---- */
 const FREQ_LABELS=['反応だけ（前と同じ）','すくなめ（2〜3分ごと）','ふつう（約1分ごと）','おおめ（約30秒ごと）','おしゃべり（約15秒ごと）'];
@@ -2392,9 +2404,12 @@ setInterval(()=>{
 setInterval(()=>{
   if(!chSleep||!chEl||CH().hidden||!W.length)return;
   const w=charaWord();
+  chDreams=[w,...chDreams.filter(x=>x!==w)].slice(0,3);
   charaSay('sleep',`むにゃ…「${w.en}」は…「${w.ja}」…zzz`,0);
 },6000);
-['pointerdown','keydown'].forEach(e=>document.addEventListener(e,()=>{
+let chDreams=[],chWakeTap=false;
+['pointerdown','keydown'].forEach(e=>document.addEventListener(e,ev=>{
+  chWakeTap=chSleep&&!!chEl&&chEl.contains(ev.target)&&!chMoving&&chDreams.length>0;
   if(chSleep){chSleep=false;chLast=Date.now();charaSay('wow',pickL('wake'),2200)}else chLast=Date.now();
 },true));
 
@@ -2403,15 +2418,57 @@ function charaMenu(){
   chLast=Date.now();
   if(chMenuEl){charaMenuClose();return}
   const m=document.createElement('div');m.id='charaMenu';chMenuEl=m;
-  m.innerHTML=`<b>${CHARA_NAME}</b><button type="button" id="chHint">ヒントを もらう（${HINT_COST}コイン）</button><button type="button" id="chPick">つぶやき: ${PICK_LABELS[CH().pick||'miss']}</button><button type="button" id="chHide">かくす</button><button type="button" id="chClose">とじる</button>`;
+  m.innerHTML=`<b>${CHARA_NAME}</b><button type="button" id="chHint">ヒントを もらう（${HINT_COST}コイン）</button><button type="button" id="chBoss">苦手ボス戦</button><button type="button" id="chPick">つぶやき: ${PICK_LABELS[CH().pick||'miss']}</button><button type="button" id="chHide">かくす</button><button type="button" id="chClose">とじる</button>`;
   document.body.appendChild(m);
   {const r=chEl.getBoundingClientRect(),fit=(v,max)=>Math.max(8,Math.min(v,max-8))+'px';
   Object.assign(m.style,{right:'auto',bottom:'auto',maxHeight:'calc(100% - 16px)',overflowY:'auto'});
   m.style.left=fit(r.right-m.offsetWidth,innerWidth-m.offsetWidth);m.style.top=fit(r.top-m.offsetHeight-8,innerHeight-m.offsetHeight)}
   document.getElementById('chHint').onclick=()=>{charaMenuClose();useHint()};
+  document.getElementById('chBoss').onclick=()=>charaBoss();
   document.getElementById('chPick').onclick=e=>{const c=CH(),k=Object.keys(PICK_LABELS);c.pick=k[(k.indexOf(c.pick||'miss')+1)%k.length];saveGame();e.target.textContent='つぶやき: '+PICK_LABELS[c.pick]};
   document.getElementById('chHide').onclick=()=>{CH().hidden=true;saveGame();charaRefresh();charaMenuClose();toast('キャラは ホームの「キャラの 設定」で また出せます')};
   document.getElementById('chClose').onclick=()=>charaMenuClose();
+}
+
+/* ---- 寝起きテスト・苦手ボス戦 ---- */
+function charaBoss(){
+  const list=W.filter(w=>store[w.id]>0).sort((a,b)=>store[b.id]-store[a.id]).slice(0,10);
+  if(list.length<3){toast('苦手な単語が3語以上になると挑戦できます');return}
+  charaQuiz('苦手ボス戦',list);
+}
+function charaQuiz(title,list){
+  charaMenuClose();
+  const mix=a=>a.map(x=>[Math.random(),x]).sort((p,q)=>p[0]-q[0]).map(p=>p[1]);
+  const q=mix(list),boss=title==='苦手ボス戦';let n=0,good=0;
+  const v=document.createElement('div');
+  v.style.cssText='position:fixed;inset:0;z-index:100;background:var(--bg);color:var(--ink);overflow-y:auto;padding:calc(env(safe-area-inset-top,0px) + 20px) 16px 20px;display:flex;flex-direction:column;gap:12px;text-align:center';
+  document.body.appendChild(v);
+  const end=()=>{v.remove();chLast=Date.now()};
+  const add=(tag,text,fn)=>{const e=document.createElement(tag);e.textContent=text;if(fn){e.type='button';e.onclick=fn}v.appendChild(e);return e};
+  const show=()=>{
+    v.innerHTML='';
+    if(n>=q.length){
+      const all=good===q.length;
+      add('h2',all?(boss?'ボス撃破！':'全問正解！'):`${q.length}問中 ${good}問 正解`);
+      add('button','とじる',()=>{end();charaSay(all?'joy':'smile',all?'やったね！すごい！':'おつかれさま！また挑戦しよ',4000);if(all)charaAnim('joy',4,200,true)});
+      return;
+    }
+    const w=q[n],others=mix([...new Set(W.filter(x=>x.ja!==w.ja).map(x=>x.ja))]).slice(0,3);
+    add('p',`${title}　${n+1} / ${q.length}`);
+    add('h2',w.en);
+    const msg=document.createElement('p');let done=false;
+    mix([w.ja,...others]).forEach(ja=>add('button',ja,()=>{
+      if(done)return;done=true;
+      const ok=ja===w.ja;
+      if(ok)good++;else{store[w.id]=(store[w.id]||0)+1;save()}
+      srsMark(w.id,ok);
+      msg.textContent=ok?'⭕ せいかい！':`❌ 正解は「${w.ja}」`;
+      add('button',n+1<q.length?'つぎへ':'結果を見る',()=>{n++;show()}).className='main';
+    }));
+    v.appendChild(msg);
+    add('button','やめる',end);
+  };
+  show();
 }
 
 /* ---- ヒント(キャラをタップ) ---- */
