@@ -115,26 +115,8 @@ function removePw(id){
 function getDatasets(){
   const list=[];
   if(window.ENC_DATA)list.push({id:'1',enc:window.ENC_DATA,defTitle:'単語帳 1'});
-  for(let n=2;n<=99;n++){
-    const enc=window['ENC_DATA'+n];
-    if(enc)list.push({id:String(n),enc,defTitle:'単語帳 '+n});
-  }
+  if(window.ENC_DATA2)list.push({id:'2',enc:window.ENC_DATA2,defTitle:'単語帳 2'});
   return list;
-}
-
-function loadExtraDataScripts(){
-  return new Promise(resolve=>{
-    let n=3;
-    const next=()=>{
-      if(window['ENC_DATA'+n]){n++;return next()}
-      const s=document.createElement('script');
-      s.src=`data${n}.js`;
-      s.onload=()=>{n++;next()};
-      s.onerror=()=>resolve();
-      document.head.appendChild(s);
-    };
-    next();
-  });
 }
 
 async function decryptData(encObj,password){
@@ -244,9 +226,6 @@ function lockScreen(errMsg){
 }
 
 async function boot(){
-  await loadExtraDataScripts();
-  const datasets=getDatasets();
-  if(!datasets.length)return lockScreen();
   const datasets=getDatasets();
   if(!datasets.length)return lockScreen();
   const savedMap=getSavedPws();
