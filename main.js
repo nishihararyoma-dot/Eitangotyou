@@ -2256,22 +2256,17 @@ function charaStop(){clearInterval(chAnim);chAnim=0}
 // アニメはレア演出: 確率と、次に出るまでの最低間隔
 const ANIM_RATE=0.08,ANIM_COOL=90000;
 let chAnimAt=0;
-// 喜び系はコマ送りせず、1枚絵でぴょんと跳ねる
-const HOP={ok:1,joy:5,sway:0};
-function charaAnim(name,loops,ms){
+function charaAnim(name,loops,ms,always){
   const f=document.getElementById('cface');if(!f||CH().hidden)return;
-  if(Date.now()-chAnimAt<ANIM_COOL||Math.random()>=ANIM_RATE)return;
-  chAnimAt=Date.now();
+  if(!always){
+    if(Date.now()-chAnimAt<ANIM_COOL||Math.random()>=ANIM_RATE)return;
+    chAnimAt=Date.now();
+  }
   charaStop();
-  const hop=HOP[name];
-  const seq=hop!==undefined?[hop]:ANIM[name],total=seq.length*(loops||2);let k=0;
+  const seq=ANIM[name],total=seq.length*(loops||2);let k=0;
   const draw=()=>{const i=seq[k%seq.length];f.style.backgroundPosition=(i%4)*100/3+'% '+Math.floor(i/4)*100/3+'%'};
   f.style.backgroundImage='url(chara_anim.jpg)';f.style.backgroundSize='400% 400%';draw();
-  if(hop!==undefined){
-    if(f.animate)f.animate([{transform:'translateY(0)'},{transform:'translateY(-10px)'},{transform:'translateY(0)'}],{duration:450,iterations:2,easing:'ease-in-out'});
-    return;
-  }
-  chAnim=setInterval(()=>{k++;if(k>=total){charaStop();return}draw()},ms||260);
+  chAnim=setInterval(()=>{k++;if(k>=total){charaStop();return}draw()},Math.max(ms||0,600)); // 首振りが速くならないよう1コマ0.6秒以上
 }
 function charaFace(ex){
   const f=document.getElementById('cface');if(!f)return;
@@ -2329,8 +2324,17 @@ setInterval(()=>{
   if(Date.now()-chBubAt<5000){chNext=Date.now()+5000;return}
   chPlan();charaChatter();
 },3000);
-// しばらく何もしないと、ねむってしまう
-setInterval(()=>{if(!chSleep&&chEl&&!CH().hidden&&Date.now()-chLast>90000){chSleep=true;charaSay('sleep',pickL('sleep'),0)}},5000);
+// 10秒操作がないと首振り。その後は10秒おきに確率で眠る
+const IDLE_MS=10000,SLEEP_RATE=0.25;
+let chIdleAt=0; // 前回の放置判定の時刻(0=まだ首振りしていない)
+setInterval(()=>{
+  const now=Date.now();
+  if(chSleep||!chEl||CH().hidden||now-chLast<IDLE_MS){if(now-chLast<IDLE_MS)chIdleAt=0;return}
+  if(!chIdleAt){chIdleAt=now;charaAnim('sway',1,700,true);return}
+  if(now-chIdleAt<IDLE_MS)return;
+  chIdleAt=now;
+  if(Math.random()<SLEEP_RATE){chSleep=true;charaSay('sleep',pickL('sleep'),0)}
+},1000);
 ['pointerdown','keydown'].forEach(e=>document.addEventListener(e,()=>{
   if(chSleep){chSleep=false;chLast=Date.now();charaSay('wow',pickL('wake'),2200)}else chLast=Date.now();
 },true));
