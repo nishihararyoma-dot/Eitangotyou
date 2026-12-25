@@ -115,9 +115,24 @@ function removePw(id){
 function getDatasets(){
   const list=[];
   if(window.ENC_DATA)list.push({id:'1',enc:window.ENC_DATA,defTitle:'単語帳 1'});
-  if(window.ENC_DATA2)list.push({id:'2',enc:window.ENC_DATA2,defTitle:'単語帳 2'});
+  for(let n=2;n<=99;n++){
+    const enc=window['ENC_DATA'+n];
+    if(enc)list.push({id:String(n),enc,defTitle:'単語帳 '+n});
+  }
   return list;
 }
+
+(function(){
+  let n=3;
+  const next=()=>{
+    if(window['ENC_DATA'+n]){n++;return next()}
+    const s=document.createElement('script');
+    s.src='data'+n+'.js';
+    s.onload=()=>{n++;next()};
+    document.head.appendChild(s);
+  };
+  next();
+})();
 
 async function decryptData(encObj,password){
   const fromB64=b64=>{const bin=atob(b64),u8=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u8[i]=bin.charCodeAt(i);return u8};
