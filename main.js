@@ -690,6 +690,39 @@ function donePr(){
 }
 
 
+/* ===== 選択肢のむずかしさ ===== */
+const QLV=()=>game.qlv===undefined?1:game.qlv;
+function lev(a,b){
+  let p=Array.from({length:b.length+1},(_,i)=>i);
+  for(let i=1;i<=a.length;i++){const c=[i];for(let j=1;j<=b.length;j++)c[j]=Math.min(p[j]+1,c[j-1]+1,p[j-1]+(a[i-1]===b[j-1]?0:1));p=c}
+  return p[b.length];
+}
+function simScore(w,x,key){
+  const a=String(w[key]).toLowerCase(),b=String(x[key]).toLowerCase();
+  if(key==='en'){
+    let s=1-lev(a,b)/Math.max(a.length,b.length,1);
+    if(a[0]===b[0])s+=0.2;if(a.slice(-2)===b.slice(-2))s+=0.15;if(Math.abs(a.length-b.length)<=1)s+=0.1;
+    return s;
+  }
+  const A=new Set(a),B=new Set(b);let n=0;A.forEach(c=>{if(B.has(c))n++});
+  let s=n/Math.max(1,A.size+B.size-n);
+  if(w.pos&&x.pos&&w.pos[0]===x.pos[0])s+=0.2;if(Math.abs(a.length-b.length)<=2)s+=0.1;
+  return s;
+}
+function distract(w,key,n){
+  n=n||3;
+  let cand=shuffle(W.filter(x=>x.id!==w.id&&x[key]!==w[key]));
+  const lv=QLV();
+  if(lv>0){
+    const sc=cand.map(x=>[simScore(w,x,key),x]).sort((p,q)=>q[0]-p[0]).map(t=>t[1]);
+    const top=lv>=2?5:14;
+    cand=shuffle(sc.slice(0,top)).concat(sc.slice(top));
+  }
+  const out=[],seen=new Set([w[key]]);
+  for(const x of cand){if(seen.has(x[key]))continue;seen.add(x[key]);out.push(x);if(out.length===n)break}
+  return out;
+}
+
 /* ===== ゲーム要素: XP・レベル・コンボ・実績 ===== */
 let game={xp:0,ach:{},bt:0,hm:0,bestCombo:0,seen:{}};
 let COMBO=0;
@@ -856,7 +889,7 @@ function bt(){
   const w=S.list[S.i];
   if(!w)return btEnd(true);
   const ej=S.dir==='ej',q=ej?w.en:w.ja,k=ej?'ja':'en';
-  const opts=shuffle([w,...shuffle(W.filter(x=>x.id!==w.id&&x[k]!==w[k])).slice(0,3)]);
+  const opts=shuffle([w,...distract(w,k,3)]);
   const hearts=n=>'♥'.repeat(Math.max(0,n))+'♡'.repeat(Math.max(0,S.hmax-n));
   app.innerHTML=head()+`<div class="bt-mon"><div class="bt-em" id="btem">${MONS[(S.stage-1)%MONS.length]}</div><div class="bt-bar"><i id="btb" style="width:${S.mhp/S.mmax*100}%"></i></div><div class="bt-info">Stage ${S.stage}　モンスターHP <b id="bthp">${S.mhp}</b> / ${S.mmax}　　あなた <span class="hm-life" style="font-size:20px;letter-spacing:2px">${hearts(S.hearts)}</span></div></div><div class="q">${esc(q)}${ej?spk(w.en):''}</div><div class="opts">${opts.map(o=>`<button data-i="${o.id}">${esc(o[k])}</button>`).join('')}</div>`;
   if(ej)autoSpeak(w.en);
@@ -938,7 +971,7 @@ function exBuild(cfg,pool){
     const k=lset.has(i)?'ls':(cfg.dir==='mix'?(Math.random()<0.5?'ej':'je'):cfg.dir);
     const key=k==='je'?'en':'ja';
     const ds=[],u=new Set([w[key]]);
-    for(const x of shuffle(W.filter(x=>x.id!==w.id))){if(u.has(x[key]))continue;u.add(x[key]);ds.push(x);if(ds.length===3)break}
+    distract(w,key,3).forEach(x=>ds.push(x));
     return{w:w.id,k,o:shuffle([w,...ds]).map(x=>x.id)};
   });
 }
@@ -2015,7 +2048,7 @@ function pbQuestion(kind,w,title,cb){
     return;
   }
   const toJa=kind==='e'||kind==='l',key=toJa?'ja':'en';
-  const opts=shuffle([w,...shuffle(W.filter(x=>x.id!==w.id&&x[key]!==w[key])).slice(0,3)]);
+  const opts=shuffle([w,...distract(w,key,3)]);
   const qHtml=kind==='l'?`<div class="row">${spkL(w.en,'聞く')}${spkL(w.en,'ゆっくり','slow')}</div>`:`<div class="q">${esc(toJa?w.en:w.ja)}${toJa?spk(w.en):''}</div>`;
   panel.innerHTML=`<div class="pb-msg">${esc(title)}</div>${qHtml}<div class="opts">${opts.map(o=>`<button data-i="${o.id}">${esc(o[key])}</button>`).join('')}</div>${kind==='l'?'<div class="row"><button type="button" id="pbskip">音が聞けない（べつの問題にする）</button></div>':''}`;
   if(kind==='l'&&TTS.ok)speak(w.en);else if(toJa)autoSpeak(w.en);
@@ -2198,7 +2231,7 @@ const CHARA_LINES={
  used:['もう ヒントは つかいきったよ〜']
 };
 const pickL=k=>{const a=CHARA_LINES[k];return a[Math.floor(Math.random()*a.length)]};
-function CH(){game.chara=game.chara||{hidden:false,size:'m'};return game.chara}
+function CH(){game.chara=game.chara||{hidden:false,size:'m'};if(game.chara.freq===undefined)game.chara.freq=2;return game.chara}
 const chSize=()=>({s:72,m:96,l:128}[CH().size]||96);
 let chEl=null,chTimer=0,chLast=Date.now(),chSleep=false,chWrong=0,chHello=false,chMenuEl=null;
 
@@ -2216,8 +2249,21 @@ function charaRefresh(){
   const f=document.getElementById('cface');
   if(f){const s=chSize();f.style.width=s+'px';f.style.height=s+'px'}
 }
+let chAnim=0,chBubAt=0,chNext=0;
+// 4x4シートのコマ番号(左上=0)
+const ANIM={ok:[0,1,0,2],joy:[4,5,7,5],shake:[3,6],sad:[8,9,10,11],cry:[12,13,14,15],sway:[4,6,7,0]};
+function charaStop(){clearInterval(chAnim);chAnim=0}
+function charaAnim(name,loops,ms){
+  const f=document.getElementById('cface');if(!f||CH().hidden)return;
+  charaStop();
+  const seq=ANIM[name],total=seq.length*(loops||2);let k=0;
+  const draw=()=>{const i=seq[k%seq.length];f.style.backgroundPosition=(i%4)*100/3+'% '+Math.floor(i/4)*100/3+'%'};
+  f.style.backgroundImage='url(chara_anim.jpg)';f.style.backgroundSize='400% 400%';draw();
+  chAnim=setInterval(()=>{k++;if(k>=total){charaStop();return}draw()},ms||260);
+}
 function charaFace(ex){
   const f=document.getElementById('cface');if(!f)return;
+  charaStop();f.style.backgroundImage='';f.style.backgroundSize='';
   const i=CEX[ex]||0;
   f.style.backgroundPosition=(i%3)*50+'% '+Math.floor(i/3)*50+'%';
 }
@@ -2225,22 +2271,52 @@ function charaSay(ex,text,ms){
   if(!chEl||CH().hidden)return;
   charaFace(ex);
   const b=document.getElementById('cbub');
-  if(b){b.textContent=text||'';b.style.opacity=text?1:0}
+  if(b){b.textContent=text||'';b.style.opacity=text?1:0;if(text)chBubAt=Date.now()}
   clearTimeout(chTimer);
   if(ms!==0)chTimer=setTimeout(()=>{if(!chSleep){charaFace('normal');const bb=document.getElementById('cbub');if(bb)bb.style.opacity=0}},ms||2600);
 }
 function charaReact(kind){
   if(chSleep){chSleep=false}
   chLast=Date.now();
-  if(kind==='ok'){chWrong=0;charaSay(Math.random()<0.5?'joy':'smile',pickL('ok'))}
-  else if(kind==='combo'){chWrong=0;charaSay('joy',pickL('combo'))}
-  else if(kind==='ng'){chWrong++;if(chWrong>=4)charaSay('tired',pickL('tired'));else if(chWrong>=2)charaSay('pout',pickL('pout'));else charaSay('sad',pickL('ng'))}
-  else if(kind==='joy')charaSay('joy',pickL('joy'),3200);
-  else if(kind==='tired')charaSay('tired',pickL('tired'),3200);
+  if(kind==='ok'){chWrong=0;charaSay('smile',pickL('ok'));charaAnim('ok',2)}
+  else if(kind==='combo'){chWrong=0;charaSay('joy',pickL('combo'));charaAnim('joy',3,200)}
+  else if(kind==='ng'){
+    chWrong++;
+    if(chWrong>=3){charaSay('tired',pickL('tired'),3200);charaAnim('cry',3,300)}
+    else if(chWrong===2){charaSay('sad',pickL('pout'),3000);charaAnim('sad',2,330)}
+    else{charaSay('sad',pickL('ng'));charaAnim('shake',4,220)}
+  }
+  else if(kind==='joy'){charaSay('joy',pickL('joy'),3200);charaAnim('joy',4,200)}
+  else if(kind==='tired'){charaSay('tired',pickL('tired'),3400);charaAnim('cry',3,300)}
   else if(kind==='wow')charaSay('wow',pickL('wow'),3000);
   else if(kind==='dizzy')charaSay('dizzy',pickL('dizzy'),3000);
-  else if(kind==='hello')charaSay('smile',pickL('hello'),3000);
+  else if(kind==='hello'){charaSay('smile',pickL('hello'),3000);charaAnim('sway',2,320)}
 }
+/* ---- 定期的なおしゃべり ---- */
+const FREQ_LABELS=['反応だけ（前と同じ）','すくなめ（2〜3分ごと）','ふつう（約1分ごと）','おおめ（約30秒ごと）','おしゃべり（約15秒ごと）'];
+const FREQ_RANGE=[null,[120,180],[50,75],[25,35],[12,18]];
+function chPlan(){const r=FREQ_RANGE[CH().freq];chNext=r?Date.now()+(r[0]+Math.random()*(r[1]-r[0]))*1000:0}
+function chatterLine(){
+  const L=[['smile','いっしょに がんばろ〜！','sway'],['joy','いいかんじ、いいかんじ！','joy'],['normal','ちょっと のび しよっか〜'],['smile','おみず のんだ？こまめにね','ok'],['smile','うさちゃんも おうえんしてるよ！','sway']];
+  const h=new Date().getHours();
+  if(h>=5&&h<10)L.push(['smile','おはよ〜！朝からえらいね','ok']);
+  if(h>=22||h<4)L.push(['normal','もうおそいから、むりしないでね']);
+  const t=stats[dkey()];if(t&&t.a>0)L.push(['joy',`今日はもう ${t.a}問こたえたよ！すごい！`,'joy']);
+  const due=W.filter(x=>isDue(x.id)).length;if(due)L.push(['normal',`復習が ${due}語たまってるよ〜`]);
+  if(W.length){
+    const miss=Object.keys(store).map(Number).filter(i=>byId[i]);
+    for(let k=0;k<4;k++){const w=miss.length&&k<3?byId[miss[Math.floor(Math.random()*miss.length)]]:W[Math.floor(Math.random()*W.length)];L.push(['smile',`「${w.en}」は「${w.ja}」だよ。おぼえてる？`,'ok'])}
+  }
+  return L[Math.floor(Math.random()*L.length)];
+}
+function charaChatter(){const o=chatterLine();charaSay(o[0],o[1],5000);if(o[2])charaAnim(o[2],2,300)}
+setInterval(()=>{
+  if(!chEl||CH().hidden||chSleep||!CH().freq)return;
+  if(!chNext){chPlan();return}
+  if(Date.now()<chNext)return;
+  if(Date.now()-chBubAt<5000){chNext=Date.now()+5000;return}
+  chPlan();charaChatter();
+},3000);
 // しばらく何もしないと、ねむってしまう
 setInterval(()=>{if(!chSleep&&chEl&&!CH().hidden&&Date.now()-chLast>90000){chSleep=true;charaSay('sleep',pickL('sleep'),0)}},5000);
 ['pointerdown','keydown'].forEach(e=>document.addEventListener(e,()=>{
@@ -2267,7 +2343,7 @@ function setHint(w,fn){HINT.ids=(Array.isArray(w)?w:[w]).map(x=>x.id);HINT.fn=fn
 function clearHint(){HINT.ids=[];HINT.fn=null;HINT.left=0;HINT.used=false}
 function useHint(){
   charaMount();chLast=Date.now();
-  if(!HINT.fn){charaSay('normal',pickL('none'));return false}
+  if(!HINT.fn){charaSay('normal',pickL('none'));charaAnim('shake',3,220);return false}
   if(HINT.left<=0){charaSay('normal',pickL('used'));return false}
   if((game.coins||0)<HINT_COST){charaSay('sad',pickL('broke'));return false}
   const r=HINT.fn(3-HINT.left);
@@ -2321,12 +2397,14 @@ function charaSettingsHtml(){
   return`<details class="set"><summary>キャラの 設定</summary>
   <label class="chk"><input type="checkbox" id="chShow"${c.hidden?'':' checked'}>${CHARA_NAME}を 画面に 表示する</label>
   <label for="chSizeSel">おおきさ</label><select id="chSizeSel">${o('s','小')}${o('m','中')}${o('l','大')}</select>
+  <label for="chFreq">ふきだしの ひんど</label><select id="chFreq">${FREQ_LABELS.map((t,i)=>`<option value="${i}"${c.freq===i?' selected':''}>${t}</option>`).join('')}</select>
   <p class="lvsub">${CHARA_NAME}を タップすると、${HINT_COST}コインで ヒントを もらえます（1問に2回まで）。ヒントを使うと コンボは つながらず、経験値は 半分です。</p></details>`;
 }
 function initCharaUI(){
   charaMount();charaRefresh();
   const g=id=>document.getElementById(id);
-  const sh=g('chShow'),sz=g('chSizeSel');
+  const sh=g('chShow'),sz=g('chSizeSel'),fq=g('chFreq');
+  if(fq)fq.onchange=()=>{CH().freq=parseInt(fq.value,10)||0;saveGame();chPlan()};
   if(sh)sh.onchange=()=>{CH().hidden=!sh.checked;saveGame();charaRefresh()};
   if(sz)sz.onchange=()=>{CH().size=sz.value;saveGame();charaRefresh()};
   // バージョン表示を7回タップすると、コード入力
@@ -2345,7 +2423,7 @@ function initCharaUI(){
   if(!chHello){chHello=true;setTimeout(()=>charaReact('hello'),600)}
 }
 
-const APP_VER='2026-12-16 ペット・武器版 4';
+const APP_VER='2026-12-22 版 5';
 // 必要なファイルが読み込めているか確認(足りないファイル名を表示する)
 function missingFilesHtml(){
   const need=[['tts.js','speak'],['progress.js','statsView'],['modes_extra.js','fb'],['levels.js','xpAdd'],['games.js','hg'],['exam.js','examSetup'],['shop.js','shopView'],['pets.js','petHub']];
@@ -2420,6 +2498,8 @@ function home(){
   </select>
   <label for="dir">出題の向き(フラッシュカード・クイズ)</label>
   <select id="dir"><option value="ej">英語 → 日本語</option><option value="je">日本語 → 英語</option></select>
+  <label for="qlv">問題のむずかしさ（4択の選択肢）</label>
+  <select id="qlv"><option value="0">ふつう</option><option value="1">むずかしい（似た選択肢）</option><option value="2">とてもむずかしい（そっくりな選択肢）</option></select>
   <label for="tl">タイムアタック（制限時間。発音練習・一覧以外のモード共通）</label>
   <select id="tl"><option value="0">なし</option><option value="30">30秒</option><option value="60">1分</option><option value="120">2分</option><option value="300">5分</option></select>
   <div class="grid">${Object.entries(TEST_MODES).map(([k,v])=>`<button class="main" data-m="${k}">${v}</button>`).join('')}</div>
@@ -2440,6 +2520,7 @@ function home(){
   pSel.value=last.pos||'all';
   d.value=last.dir;
   document.getElementById('tl').value=String(last.tl||0);
+  {const q=document.getElementById('qlv');q.value=String(QLV());q.onchange=()=>{game.qlv=parseInt(q.value,10)||0;saveGame()}}
   const syncBox=()=>{cb.hidden=r.value!=='custom'};
   r.onchange=syncBox;syncBox();
   app.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{
@@ -2637,7 +2718,7 @@ function fc(){
 function qz(){
   const w=S.list[S.i];if(!w)return done();
   const ej=S.dir==='ej',q=ej?w.en:w.ja,k=ej?'ja':'en';
-  const opts=shuffle([w,...shuffle(W.filter(x=>x.id!==w.id&&x[k]!==w[k])).slice(0,3)]);
+  const opts=shuffle([w,...distract(w,k,3)]);
   let rev=0;
   app.innerHTML=head()+`<div class="q">${esc(q)}${ej?spk(w.en):initHint(w)}</div>${ej?'':'<div class="hint-box" id="hb"></div>'}<div class="opts">${opts.map(o=>`<button data-i="${o.id}">${esc(o[k])}</button>`).join('')}${ej?'':'<button class="hbtn" id="hbtn">ヒント（頭文字）</button>'}<button class="unk" id="unk">わからない</button></div><div id="n"></div>`;
   let ans=false;
@@ -2719,7 +2800,7 @@ function ty(listen){
 
 function lc(){
   const w=S.list[S.i];if(!w)return done();
-  const opts=shuffle([w,...shuffle(W.filter(x=>x.id!==w.id&&x.ja!==w.ja)).slice(0,3)]);
+  const opts=shuffle([w,...distract(w,'ja',3)]);
   app.innerHTML=head()+`<div class="listen-box">${spkL(w.en,'もう一度聞く')}${spkL(w.en,'ゆっくり聞く','slow')}</div><div class="opts">${opts.map(o=>`<button data-i="${o.id}">${esc(o.ja)}</button>`).join('')}<button class="unk" id="unk">わからない</button></div><div class="row"><button type="button" id="skipL">音が聞けない（この問題をスキップ）</button></div><div id="n"></div>`;
   speak(w.en);
   document.getElementById('skipL').onclick=()=>{S.i++;lc()};
