@@ -1,4 +1,4 @@
-const CACHE = 'vocab-v10';
+const CACHE = 'vocab-v11';
 const ASSETS = [
   './', './index.html', './style.css', './main.js',
   './data.js', './data2.js', './manifest.json', './icon.png', './pets.png', './weapons.png'
