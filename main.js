@@ -2241,7 +2241,8 @@ function charaMount(){
   chEl.innerHTML='<div class="cb" id="cbub"></div><div class="cf" id="cface"></div>';
   document.body.appendChild(chEl);
   charaDrag();
-  charaRefresh();charaFace('normal');
+  charaRefresh();
+  charaFace('normal');charaFace('normal');
 }
 const chMaxPx=()=>Math.max(60,Math.floor((Math.min(innerWidth,innerHeight)-20)/10)*10) // 画面に収まる大きさまで;
 // 保存した位置(画面に対する割合)に置き、吹き出しを空いている側に出す
@@ -2307,7 +2308,7 @@ function charaAnim(name,loops,ms,always){
     if(Date.now()-chAnimAt<ANIM_COOL||Math.random()>=ANIM_RATE)return;
     chAnimAt=Date.now();
   }
-  charaStop();
+  charaStop();chNormal=false;
   const seq=ANIM[name],total=seq.length*(loops||2);let k=0;
   const draw=()=>{const i=seq[k%seq.length];f.style.backgroundPosition=(i%4)*100/3+'% '+Math.floor(i/4)*100/3+'%'};
   f.style.backgroundImage='url(chara_anim.jpg)';f.style.backgroundSize='400% 400%';draw();
@@ -2318,7 +2319,25 @@ function charaFace(ex){
   charaStop();f.style.backgroundImage='';f.style.backgroundSize='';
   const i=CEX[ex]||0;
   f.style.backgroundPosition=(i%3)*50+'% '+Math.floor(i/3)*50+'%';
+  chNormal=ex==='normal';
+  if(chNormal)charaExtra([7]);
+  else if(ex==='sleep')charaExtra([1,2],1200);
 }
+/* 追加の表情(chara_extra.jpg, 4×3)。0寝起き 1・2寝言 3真剣 4撃破 5寂しい 6再会 7〜9まばたき */
+let chNormal=false;
+const extraPos=i=>(i%4)*100/3+'% '+Math.floor(i/4)*50+'%';
+function charaExtra(seq,ms){
+  const f=document.getElementById('cface');if(!f)return;
+  charaStop();let k=0;
+  const draw=()=>{f.style.backgroundPosition=extraPos(seq[k++%seq.length])};
+  f.style.backgroundImage='url(chara_extra.jpg)';f.style.backgroundSize='400% 300%';draw();
+  if(seq.length>1)chAnim=setInterval(draw,ms);
+}
+// まばたき
+setInterval(()=>{
+  const f=document.getElementById('cface');if(!f||!chNormal||chAnim||CH().hidden)return;
+  [8,9,8,7].forEach((i,n)=>setTimeout(()=>{if(chNormal&&!chAnim)f.style.backgroundPosition=extraPos(i)},n*90));
+},3500);
 function charaSay(ex,text,ms){
   if(!chEl||CH().hidden)return;
   charaFace(ex);
@@ -2351,7 +2370,10 @@ function charaReact(kind){
   else if(kind==='tired'){charaSay('tired',pickL('tired'),3400);charaAnim('cry',3,300)}
   else if(kind==='wow')charaSay('wow',pickL('wow'),3000);
   else if(kind==='dizzy')charaSay('dizzy',pickL('dizzy'),3000);
-  else if(kind==='hello'){charaSay('smile',charaGreet(),4000);charaAnim('sway',2,320)}
+  else if(kind==='hello'){const lonely=CH().last&&Date.now()-CH().last>=2*864e5;
+    charaSay('smile',charaGreet(),4000);
+    if(lonely){charaExtra([5]);setTimeout(()=>{if(!chSleep){charaSay('joy','また会えて うれしい！',4000);charaExtra([6])}},2500)}
+    else charaAnim('sway',2,320)}
 }
 /* ---- 定期的なおしゃべり ---- */
 const FREQ_LABELS=['反応だけ（前と同じ）','すくなめ（2〜3分ごと）','ふつう（約1分ごと）','おおめ（約30秒ごと）','おしゃべり（約15秒ごと）'];
@@ -2410,7 +2432,7 @@ setInterval(()=>{
 let chDreams=[],chWakeTap=false;
 ['pointerdown','keydown'].forEach(e=>document.addEventListener(e,ev=>{
   chWakeTap=chSleep&&!!chEl&&chEl.contains(ev.target)&&!chMoving&&chDreams.length>0;
-  if(chSleep){chSleep=false;chLast=Date.now();charaSay('wow',pickL('wake'),2200)}else chLast=Date.now();
+  if(chSleep){chSleep=false;chLast=Date.now();charaSay('wow',pickL('wake'),2200);charaExtra([0])}else chLast=Date.now();
 },true));
 
 function charaMenuClose(){if(chMenuEl){try{chMenuEl.remove()}catch(e){}chMenuEl=null}}
@@ -2447,10 +2469,13 @@ function charaQuiz(title,list){
   const add=(tag,text,fn)=>{const e=document.createElement(tag);e.textContent=text;if(fn){e.type='button';e.onclick=fn}v.appendChild(e);return e};
   const show=()=>{
     v.innerHTML='';
+    const pic=add('div','');
+    pic.style.cssText='width:min(180px,45vw);aspect-ratio:1;flex:none;align-self:center;border-radius:16px;background:#fff url(chara_extra.jpg) no-repeat;background-size:400% 300%';
+    pic.style.backgroundPosition=extraPos(n>=q.length?(good===q.length?(boss?4:6):5):(boss?3:0));
     if(n>=q.length){
       const all=good===q.length;
       add('h2',all?(boss?'ボス撃破！':'全問正解！'):`${q.length}問中 ${good}問 正解`);
-      add('button','とじる',()=>{end();charaSay(all?'joy':'smile',all?'やったね！すごい！':'おつかれさま！また挑戦しよ',4000);if(all)charaAnim('joy',4,200,true)});
+      add('button','とじる',()=>{end();charaSay(all?'joy':'smile',all?'やったね！すごい！':'おつかれさま！また挑戦しよ',4000);if(all)charaExtra([boss?4:6])});
       return;
     }
     const w=q[n],others=mix([...new Set(W.filter(x=>x.ja!==w.ja).map(x=>x.ja))]).slice(0,3);
