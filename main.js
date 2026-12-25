@@ -2240,14 +2240,43 @@ function charaMount(){
   chEl=document.createElement('div');chEl.id='chara';
   chEl.innerHTML='<div class="cb" id="cbub"></div><div class="cf" id="cface"></div>';
   document.body.appendChild(chEl);
-  chEl.onclick=()=>charaMenu();
+  charaDrag();
   charaRefresh();charaFace('normal');
+}
+const chMaxPx=()=>Math.round(Math.max(innerWidth,innerHeight)*0.15)*10 // 画面の長い辺の1.5倍まで;
+// 保存した位置(画面に対する割合)に置き、吹き出しを空いている側に出す
+function charaPlace(){
+  const f=document.getElementById('cface'),b=document.getElementById('cbub');if(!chEl||!f||!b)return;
+  const p=CH().pos,w=f.offsetWidth,h=f.offsetHeight;
+  Object.assign(chEl.style,p?{left:p.x*(innerWidth-w)+'px',top:p.y*(innerHeight-h)+'px',right:'auto',bottom:'auto'}:{left:'',top:'',right:'',bottom:''});
+  const r=chEl.getBoundingClientRect(),room=Math.max(r.left,innerWidth-r.right);
+  Object.assign(b.style,{position:'',top:''});
+  if(room<180)Object.assign(b.style,{position:'fixed',top:'calc(env(safe-area-inset-top,0px) + 8px)',left:'0',right:'0',bottom:'auto',margin:'0 auto'});
+  else if(r.left>=innerWidth-r.right)Object.assign(b.style,{left:'',right:'100%',bottom:'25%',margin:'0 8px 0 0'});
+  else Object.assign(b.style,{left:'100%',right:'',bottom:'25%',margin:'0 0 0 8px'});
+}
+function charaDrag(){
+  let d=null,moved=false;
+  chEl.style.touchAction='none';
+  chEl.onpointerdown=e=>{const r=chEl.getBoundingClientRect();d={x:e.clientX,y:e.clientY,l:r.left,t:r.top};moved=false;chEl.setPointerCapture(e.pointerId)};
+  chEl.onpointermove=e=>{
+    if(!d)return;
+    const dx=e.clientX-d.x,dy=e.clientY-d.y;
+    if(!moved&&Math.hypot(dx,dy)<8)return;
+    moved=true;
+    const f=document.getElementById('cface'),mx=innerWidth-f.offsetWidth||1,my=innerHeight-f.offsetHeight||1,lim=v=>Math.min(1,Math.max(0,v));
+    CH().pos={x:lim((d.l+dx)/mx),y:lim((d.t+dy)/my)};charaPlace();
+  };
+  chEl.onpointerup=chEl.onpointercancel=()=>{if(d&&moved)saveGame();d=null};
+  chEl.onclick=()=>{if(!moved)charaMenu();moved=false};
+  addEventListener('resize',charaRefresh);
 }
 function charaRefresh(){
   if(!chEl)return;
   chEl.style.display=CH().hidden?'none':'block';
   const f=document.getElementById('cface');
-  if(f){const s=chSize();f.style.width=s+'px';f.style.height=s+'px'}
+  if(f){const s=Math.min(CH().px||chSize(),chMaxPx());f.style.width=s+'px';f.style.height=s+'px'}
+  charaPlace();
 }
 let chAnim=0,chBubAt=0,chNext=0;
 // 4x4シートのコマ番号(左上=0)
@@ -2362,37 +2391,12 @@ function charaMenu(){
   chLast=Date.now();
   if(chMenuEl){charaMenuClose();return}
   const m=document.createElement('div');m.id='charaMenu';chMenuEl=m;
-  m.innerHTML=`<b>${CHARA_NAME}</b><button type="button" id="chHint">ヒントを もらう（${HINT_COST}コイン）</button><button type="button" id="chSize">おおきさ: ${({s:'小',m:'中',l:'大'})[CH().size]||'中'}</button><button type="button" id="chPick">つぶやき: ${PICK_LABELS[CH().pick||'miss']}</button><button type="button" id="chMotion">モーションを見る</button><button type="button" id="chHide">かくす</button><button type="button" id="chClose">とじる</button>`;
+  m.innerHTML=`<b>${CHARA_NAME}</b><button type="button" id="chHint">ヒントを もらう（${HINT_COST}コイン）</button><button type="button" id="chPick">つぶやき: ${PICK_LABELS[CH().pick||'miss']}</button><button type="button" id="chHide">かくす</button><button type="button" id="chClose">とじる</button>`;
   document.body.appendChild(m);
   document.getElementById('chHint').onclick=()=>{charaMenuClose();useHint()};
-  document.getElementById('chSize').onclick=()=>{const c=CH();c.size=c.size==='s'?'m':c.size==='m'?'l':'s';saveGame();charaRefresh();charaMenuClose();charaMenu()};
   document.getElementById('chPick').onclick=e=>{const c=CH(),k=Object.keys(PICK_LABELS);c.pick=k[(k.indexOf(c.pick||'miss')+1)%k.length];saveGame();e.target.textContent='つぶやき: '+PICK_LABELS[c.pick]};
-  document.getElementById('chMotion').onclick=()=>motionView();
   document.getElementById('chHide').onclick=()=>{CH().hidden=true;saveGame();charaRefresh();charaMenuClose();toast('キャラは ホームの「キャラの 設定」で また出せます')};
   document.getElementById('chClose').onclick=()=>charaMenuClose();
-}
-
-/* ---- モーション鑑賞 ---- */
-const MOTIONS=[['ok','にこにこ',260],['joy','よろこぶ',200],['shake','首振り',SHAKE_MS],['sway','ゆらゆら',320],['sad','しょんぼり',330],['cry','なく',300]];
-function motionView(){
-  charaMenuClose();
-  const v=document.createElement('div');let timer=0;
-  v.style.cssText='position:fixed;inset:0;z-index:999;background:var(--bg);color:var(--ink);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:10px;box-sizing:border-box';
-  v.innerHTML='<div data-bub style="background:var(--panel);border:2px solid var(--acc);border-radius:16px;padding:10px 18px;font-size:22px;font-weight:700;visibility:hidden">　</div>'
-    +'<div data-face style="width:min(100vw - 20px,100vh - 230px);aspect-ratio:1;flex:none;border-radius:18px;background:#fff url(chara_anim.jpg) 0 0/400% 400% no-repeat"></div>'
-    +'<div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:center">'+MOTIONS.map((x,n)=>`<button type="button" data-mo="${n}">${x[1]}</button>`).join('')+'<button type="button" data-close>とじる</button></div>';
-  document.body.appendChild(v);
-  const f=v.querySelector('[data-face]'),bub=v.querySelector('[data-bub]');
-  const LINE={ok:'ok',joy:'joy',shake:'none',sway:'hello',sad:'ng',cry:'tired'};
-  const play=n=>{
-    const [name,,ms]=MOTIONS[n],seq=ANIM[name];let k=0;
-    bub.textContent=pickL(LINE[name]);bub.style.visibility=CH().bubble!==false?'visible':'hidden';
-    const draw=()=>{const i=seq[k++%seq.length];f.style.backgroundPosition=(i%4)*100/3+'% '+Math.floor(i/4)*100/3+'%'};
-    clearInterval(timer);draw();timer=setInterval(draw,ms);
-  };
-  v.querySelectorAll('[data-mo]').forEach(b=>b.onclick=()=>play(+b.dataset.mo));
-  v.querySelector('[data-close]').onclick=()=>{clearInterval(timer);v.remove()};
-  play(0);
 }
 
 /* ---- ヒント(キャラをタップ) ---- */
@@ -2452,26 +2456,26 @@ async function trySecret(code){
 /* ---- ホーム画面での設定・起動 ---- */
 function charaSettingsHtml(){
   const c=CH();
-  const o=(v,t)=>`<option value="${v}"${c.size===v?' selected':''}>${t}</option>`;
   return`<details class="set"><summary>キャラの 設定</summary>
   <label class="chk"><input type="checkbox" id="chShow"${c.hidden?'':' checked'}>${CHARA_NAME}を 画面に 表示する</label>
-  <label for="chSizeSel">おおきさ</label><select id="chSizeSel">${o('s','小')}${o('m','中')}${o('l','大')}</select>
+  <label for="chPx">わくの おおきさ</label><input type="range" id="chPx" min="60" max="${chMaxPx()}" step="10" value="${Math.min(c.px||150,chMaxPx())}" style="width:100%">
+  <div class="row"><button type="button" id="chPosReset">位置を もどす</button></div>
+  <p class="lvsub">${CHARA_NAME}は 指でドラッグして 好きな場所に 動かせます。</p>
   <label for="chFreq">ふきだしの ひんど</label><select id="chFreq">${FREQ_LABELS.map((t,i)=>`<option value="${i}"${c.freq===i?' selected':''}>${t}</option>`).join('')}</select>
   <label class="chk"><input type="checkbox" id="chBubShow"${c.bubble!==false?' checked':''}>吹き出しを 出す</label>
   <label>つぶやく単語 <select id="chPickSel">${Object.entries(PICK_LABELS).map(([k,n])=>`<option value="${k}"${(c.pick||'miss')===k?' selected':''}>${n}</option>`).join('')}</select></label>
-  <div class="row"><button type="button" id="chView">モーション確認</button></div>
   <p class="lvsub">${CHARA_NAME}を タップすると、${HINT_COST}コインで ヒントを もらえます（1問に2回まで）。ヒントを使うと コンボは つながらず、経験値は 半分です。</p></details>`;
 }
 function initCharaUI(){
   charaMount();charaRefresh();
   const g=id=>document.getElementById(id);
-  const sh=g('chShow'),sz=g('chSizeSel'),fq=g('chFreq'),pk=g('chPickSel'),bb=g('chBubShow'),mv=g('chView');
+  const sh=g('chShow'),px=g('chPx'),pr=g('chPosReset'),fq=g('chFreq'),pk=g('chPickSel'),bb=g('chBubShow');
   if(pk)pk.onchange=()=>{CH().pick=pk.value;saveGame()};
   if(bb)bb.onchange=()=>{CH().bubble=bb.checked;saveGame();const c=document.getElementById('cbub');if(c&&!bb.checked)c.style.opacity=0};
-  if(mv)mv.onclick=()=>motionView();
   if(fq)fq.onchange=()=>{CH().freq=parseInt(fq.value,10)||0;saveGame();chPlan()};
   if(sh)sh.onchange=()=>{CH().hidden=!sh.checked;saveGame();charaRefresh()};
-  if(sz)sz.onchange=()=>{CH().size=sz.value;saveGame();charaRefresh()};
+  if(px){px.oninput=()=>{CH().px=+px.value;charaRefresh()};px.onchange=()=>saveGame()}
+  if(pr)pr.onclick=()=>{delete CH().pos;saveGame();charaRefresh()};
   // バージョン表示を7回タップすると、コード入力
   const v=g('verTap');let n=0,t0=0;
   if(v)v.onclick=async()=>{
