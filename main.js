@@ -2253,8 +2253,9 @@ let chAnim=0,chBubAt=0,chNext=0;
 // 4x4シートのコマ番号(左上=0)
 const ANIM={ok:[0,1,0,2],joy:[4,5,7,5],shake:[3,6],sad:[8,9,10,11],cry:[12,13,14,15],sway:[4,6,7,0]};
 function charaStop(){clearInterval(chAnim);chAnim=0}
-// アニメはレア演出: 確率と、次に出るまでの最低間隔
-const ANIM_RATE=0.08,ANIM_COOL=90000;
+// アニメの出る確率と、次に出るまでの最低間隔
+const ANIM_RATE=0.7,ANIM_COOL=5000;
+const SHAKE_MS=700; // 首振り(右上と、その1つ左下のコマ)の1コマの長さ
 let chAnimAt=0;
 function charaAnim(name,loops,ms,always){
   const f=document.getElementById('cface');if(!f||CH().hidden)return;
@@ -2266,7 +2267,7 @@ function charaAnim(name,loops,ms,always){
   const seq=ANIM[name],total=seq.length*(loops||2);let k=0;
   const draw=()=>{const i=seq[k%seq.length];f.style.backgroundPosition=(i%4)*100/3+'% '+Math.floor(i/4)*100/3+'%'};
   f.style.backgroundImage='url(chara_anim.jpg)';f.style.backgroundSize='400% 400%';draw();
-  chAnim=setInterval(()=>{k++;if(k>=total){charaStop();return}draw()},Math.max(ms||0,600)); // 首振りが速くならないよう1コマ0.6秒以上
+  chAnim=setInterval(()=>{k++;if(k>=total){charaStop();return}draw()},name==='shake'?SHAKE_MS:ms||260);
 }
 function charaFace(ex){
   const f=document.getElementById('cface');if(!f)return;
@@ -2330,11 +2331,17 @@ let chIdleAt=0; // 前回の放置判定の時刻(0=まだ首振りしていな�
 setInterval(()=>{
   const now=Date.now();
   if(chSleep||!chEl||CH().hidden||now-chLast<IDLE_MS){if(now-chLast<IDLE_MS)chIdleAt=0;return}
-  if(!chIdleAt){chIdleAt=now;charaAnim('sway',1,700,true);return}
+  if(!chIdleAt){chIdleAt=now;charaAnim('shake',3,SHAKE_MS,true);return}
   if(now-chIdleAt<IDLE_MS)return;
   chIdleAt=now;
   if(Math.random()<SLEEP_RATE){chSleep=true;charaSay('sleep',pickL('sleep'),0)}
 },1000);
+// ねている間は、夢の中で単語帳をつぶやく
+setInterval(()=>{
+  if(!chSleep||!chEl||CH().hidden||!W.length)return;
+  const w=W[Math.floor(Math.random()*W.length)];
+  charaSay('sleep',`むにゃ…「${w.en}」は…「${w.ja}」…zzz`,0);
+},6000);
 ['pointerdown','keydown'].forEach(e=>document.addEventListener(e,()=>{
   if(chSleep){chSleep=false;chLast=Date.now();charaSay('wow',pickL('wake'),2200)}else chLast=Date.now();
 },true));
