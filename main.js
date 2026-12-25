@@ -2253,12 +2253,24 @@ let chAnim=0,chBubAt=0,chNext=0;
 // 4x4シートのコマ番号(左上=0)
 const ANIM={ok:[0,1,0,2],joy:[4,5,7,5],shake:[3,6],sad:[8,9,10,11],cry:[12,13,14,15],sway:[4,6,7,0]};
 function charaStop(){clearInterval(chAnim);chAnim=0}
+// アニメはレア演出: 確率と、次に出るまでの最低間隔
+const ANIM_RATE=0.08,ANIM_COOL=90000;
+let chAnimAt=0;
+// 喜び系はコマ送りせず、1枚絵でぴょんと跳ねる
+const HOP={ok:1,joy:5,sway:0};
 function charaAnim(name,loops,ms){
   const f=document.getElementById('cface');if(!f||CH().hidden)return;
+  if(Date.now()-chAnimAt<ANIM_COOL||Math.random()>=ANIM_RATE)return;
+  chAnimAt=Date.now();
   charaStop();
-  const seq=ANIM[name],total=seq.length*(loops||2);let k=0;
+  const hop=HOP[name];
+  const seq=hop!==undefined?[hop]:ANIM[name],total=seq.length*(loops||2);let k=0;
   const draw=()=>{const i=seq[k%seq.length];f.style.backgroundPosition=(i%4)*100/3+'% '+Math.floor(i/4)*100/3+'%'};
   f.style.backgroundImage='url(chara_anim.jpg)';f.style.backgroundSize='400% 400%';draw();
+  if(hop!==undefined){
+    if(f.animate)f.animate([{transform:'translateY(0)'},{transform:'translateY(-10px)'},{transform:'translateY(0)'}],{duration:450,iterations:2,easing:'ease-in-out'});
+    return;
+  }
   chAnim=setInterval(()=>{k++;if(k>=total){charaStop();return}draw()},ms||260);
 }
 function charaFace(ex){
