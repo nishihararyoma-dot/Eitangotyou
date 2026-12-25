@@ -2279,7 +2279,7 @@ function charaSay(ex,text,ms){
   if(!chEl||CH().hidden)return;
   charaFace(ex);
   const b=document.getElementById('cbub');
-  if(b){b.textContent=text||'';b.style.opacity=text?1:0;if(text)chBubAt=Date.now()}
+  if(b){b.textContent=text||'';b.style.opacity=text&&CH().bubble!==false?1:0;if(text)chBubAt=Date.now()}
   clearTimeout(chTimer);
   if(ms!==0)chTimer=setTimeout(()=>{if(!chSleep){charaFace('normal');const bb=document.getElementById('cbub');if(bb)bb.style.opacity=0}},ms||2600);
 }
@@ -2304,6 +2304,18 @@ function charaReact(kind){
 const FREQ_LABELS=['反応だけ（前と同じ）','すくなめ（2〜3分ごと）','ふつう（約1分ごと）','おおめ（約30秒ごと）','おしゃべり（約15秒ごと）'];
 const FREQ_RANGE=[null,[120,180],[50,75],[25,35],[12,18]];
 function chPlan(){const r=FREQ_RANGE[CH().freq];chNext=r?Date.now()+(r[0]+Math.random()*(r[1]-r[0]))*1000:0}
+// キャラがつぶやく単語の選び方
+const PICK_LABELS={miss:'苦手が多め',new:'まだやってない単語',rand:'完全ランダム'};
+function charaWord(){
+  const any=a=>a[Math.floor(Math.random()*a.length)],mode=CH().pick||'miss';
+  if(mode==='new'){const a=W.filter(w=>!srs[w.id]&&!store[w.id]);if(a.length)return any(a)}
+  if(mode==='miss'){
+    // 間違い回数が多いほど出やすい(2割はランダム)
+    const a=W.filter(w=>store[w.id]>0);
+    if(a.length&&Math.random()<0.8){let r=Math.random()*a.reduce((n,w)=>n+store[w.id],0);for(const w of a){r-=store[w.id];if(r<0)return w}}
+  }
+  return any(W);
+}
 function chatterLine(){
   const L=[['smile','いっしょに がんばろ〜！','sway'],['joy','いいかんじ、いいかんじ！','joy'],['normal','ちょっと のび しよっか〜'],['smile','おみず のんだ？こまめにね','ok'],['smile','うさちゃんも おうえんしてるよ！','sway']];
   const h=new Date().getHours();
@@ -2312,8 +2324,7 @@ function chatterLine(){
   const t=stats[dkey()];if(t&&t.a>0)L.push(['joy',`今日はもう ${t.a}問こたえたよ！すごい！`,'joy']);
   const due=W.filter(x=>isDue(x.id)).length;if(due)L.push(['normal',`復習が ${due}語たまってるよ〜`]);
   if(W.length){
-    const miss=Object.keys(store).map(Number).filter(i=>byId[i]);
-    for(let k=0;k<4;k++){const w=miss.length&&k<3?byId[miss[Math.floor(Math.random()*miss.length)]]:W[Math.floor(Math.random()*W.length)];L.push(['smile',`「${w.en}」は「${w.ja}」だよ。おぼえてる？`,'ok'])}
+    for(let k=0;k<4;k++){const w=charaWord();L.push(['smile',`「${w.en}」は「${w.ja}」だよ。おぼえてる？`,'ok'])}
   }
   return L[Math.floor(Math.random()*L.length)];
 }
@@ -2339,7 +2350,7 @@ setInterval(()=>{
 // ねている間は、夢の中で単語帳をつぶやく
 setInterval(()=>{
   if(!chSleep||!chEl||CH().hidden||!W.length)return;
-  const w=W[Math.floor(Math.random()*W.length)];
+  const w=charaWord();
   charaSay('sleep',`むにゃ…「${w.en}」は…「${w.ja}」…zzz`,0);
 },6000);
 ['pointerdown','keydown'].forEach(e=>document.addEventListener(e,()=>{
@@ -2351,12 +2362,37 @@ function charaMenu(){
   chLast=Date.now();
   if(chMenuEl){charaMenuClose();return}
   const m=document.createElement('div');m.id='charaMenu';chMenuEl=m;
-  m.innerHTML=`<b>${CHARA_NAME}</b><button type="button" id="chHint">ヒントを もらう（${HINT_COST}コイン）</button><button type="button" id="chSize">おおきさ: ${({s:'小',m:'中',l:'大'})[CH().size]||'中'}</button><button type="button" id="chHide">かくす</button><button type="button" id="chClose">とじる</button>`;
+  m.innerHTML=`<b>${CHARA_NAME}</b><button type="button" id="chHint">ヒントを もらう（${HINT_COST}コイン）</button><button type="button" id="chSize">おおきさ: ${({s:'小',m:'中',l:'大'})[CH().size]||'中'}</button><button type="button" id="chPick">つぶやき: ${PICK_LABELS[CH().pick||'miss']}</button><button type="button" id="chMotion">モーションを見る</button><button type="button" id="chHide">かくす</button><button type="button" id="chClose">とじる</button>`;
   document.body.appendChild(m);
   document.getElementById('chHint').onclick=()=>{charaMenuClose();useHint()};
   document.getElementById('chSize').onclick=()=>{const c=CH();c.size=c.size==='s'?'m':c.size==='m'?'l':'s';saveGame();charaRefresh();charaMenuClose();charaMenu()};
+  document.getElementById('chPick').onclick=e=>{const c=CH(),k=Object.keys(PICK_LABELS);c.pick=k[(k.indexOf(c.pick||'miss')+1)%k.length];saveGame();e.target.textContent='つぶやき: '+PICK_LABELS[c.pick]};
+  document.getElementById('chMotion').onclick=()=>motionView();
   document.getElementById('chHide').onclick=()=>{CH().hidden=true;saveGame();charaRefresh();charaMenuClose();toast('キャラは ホームの「キャラの 設定」で また出せます')};
   document.getElementById('chClose').onclick=()=>charaMenuClose();
+}
+
+/* ---- モーション鑑賞 ---- */
+const MOTIONS=[['ok','にこにこ',260],['joy','よろこぶ',200],['shake','首振り',SHAKE_MS],['sway','ゆらゆら',320],['sad','しょんぼり',330],['cry','なく',300]];
+function motionView(){
+  charaMenuClose();
+  const v=document.createElement('div');let timer=0;
+  v.style.cssText='position:fixed;inset:0;z-index:999;background:var(--bg);color:var(--ink);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:10px;box-sizing:border-box';
+  v.innerHTML='<div data-bub style="background:var(--panel);border:2px solid var(--acc);border-radius:16px;padding:10px 18px;font-size:22px;font-weight:700;visibility:hidden">　</div>'
+    +'<div data-face style="width:min(100vw - 20px,100vh - 230px);aspect-ratio:1;flex:none;border-radius:18px;background:#fff url(chara_anim.jpg) 0 0/400% 400% no-repeat"></div>'
+    +'<div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:center">'+MOTIONS.map((x,n)=>`<button type="button" data-mo="${n}">${x[1]}</button>`).join('')+'<button type="button" data-close>とじる</button></div>';
+  document.body.appendChild(v);
+  const f=v.querySelector('[data-face]'),bub=v.querySelector('[data-bub]');
+  const LINE={ok:'ok',joy:'joy',shake:'none',sway:'hello',sad:'ng',cry:'tired'};
+  const play=n=>{
+    const [name,,ms]=MOTIONS[n],seq=ANIM[name];let k=0;
+    bub.textContent=pickL(LINE[name]);bub.style.visibility=CH().bubble!==false?'visible':'hidden';
+    const draw=()=>{const i=seq[k++%seq.length];f.style.backgroundPosition=(i%4)*100/3+'% '+Math.floor(i/4)*100/3+'%'};
+    clearInterval(timer);draw();timer=setInterval(draw,ms);
+  };
+  v.querySelectorAll('[data-mo]').forEach(b=>b.onclick=()=>play(+b.dataset.mo));
+  v.querySelector('[data-close]').onclick=()=>{clearInterval(timer);v.remove()};
+  play(0);
 }
 
 /* ---- ヒント(キャラをタップ) ---- */
@@ -2421,12 +2457,18 @@ function charaSettingsHtml(){
   <label class="chk"><input type="checkbox" id="chShow"${c.hidden?'':' checked'}>${CHARA_NAME}を 画面に 表示する</label>
   <label for="chSizeSel">おおきさ</label><select id="chSizeSel">${o('s','小')}${o('m','中')}${o('l','大')}</select>
   <label for="chFreq">ふきだしの ひんど</label><select id="chFreq">${FREQ_LABELS.map((t,i)=>`<option value="${i}"${c.freq===i?' selected':''}>${t}</option>`).join('')}</select>
+  <label class="chk"><input type="checkbox" id="chBubShow"${c.bubble!==false?' checked':''}>吹き出しを 出す</label>
+  <label>つぶやく単語 <select id="chPickSel">${Object.entries(PICK_LABELS).map(([k,n])=>`<option value="${k}"${(c.pick||'miss')===k?' selected':''}>${n}</option>`).join('')}</select></label>
+  <div class="row"><button type="button" id="chView">モーション確認</button></div>
   <p class="lvsub">${CHARA_NAME}を タップすると、${HINT_COST}コインで ヒントを もらえます（1問に2回まで）。ヒントを使うと コンボは つながらず、経験値は 半分です。</p></details>`;
 }
 function initCharaUI(){
   charaMount();charaRefresh();
   const g=id=>document.getElementById(id);
-  const sh=g('chShow'),sz=g('chSizeSel'),fq=g('chFreq');
+  const sh=g('chShow'),sz=g('chSizeSel'),fq=g('chFreq'),pk=g('chPickSel'),bb=g('chBubShow'),mv=g('chView');
+  if(pk)pk.onchange=()=>{CH().pick=pk.value;saveGame()};
+  if(bb)bb.onchange=()=>{CH().bubble=bb.checked;saveGame();const c=document.getElementById('cbub');if(c&&!bb.checked)c.style.opacity=0};
+  if(mv)mv.onclick=()=>motionView();
   if(fq)fq.onchange=()=>{CH().freq=parseInt(fq.value,10)||0;saveGame();chPlan()};
   if(sh)sh.onchange=()=>{CH().hidden=!sh.checked;saveGame();charaRefresh()};
   if(sz)sz.onchange=()=>{CH().size=sz.value;saveGame();charaRefresh()};
