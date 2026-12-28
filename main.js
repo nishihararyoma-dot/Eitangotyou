@@ -2298,6 +2298,9 @@ let chAnim=0,chBubAt=0,chNext=0;
 // 4x4シートのコマ番号(左上=0)
 const ANIM={ok:[0,1,0,2],joy:[4,5,7,5],shake:[3,6],sad:[8,9,10,11],cry:[12,13,14,15],sway:[4,6,7,0]};
 function charaStop(){clearInterval(chAnim);chAnim=0}
+// chara_anim.jpg は顔が小さめなので、追加の表情に合わせて拡大する
+const ANIM_ZOOM=1.33,ANIM_AX=0.58,ANIM_AY=0.33;
+const animPos=i=>[[i%4,ANIM_AX],[Math.floor(i/4),ANIM_AY]].map(([c,a])=>(c*ANIM_ZOOM+(ANIM_ZOOM-1)*a)/(4*ANIM_ZOOM-1)*100+'%').join(' ');
 // アニメの出る確率と、次に出るまでの最低間隔
 const ANIM_RATE=0.7,ANIM_COOL=5000;
 const SHAKE_MS=700; // 首振り(右上と、その1つ左下のコマ)の1コマの長さ
@@ -2310,8 +2313,8 @@ function charaAnim(name,loops,ms,always){
   }
   charaStop();chNormal=false;
   const seq=ANIM[name],total=seq.length*(loops||2);let k=0;
-  const draw=()=>{const i=seq[k%seq.length];f.style.backgroundPosition=(i%4)*100/3+'% '+Math.floor(i/4)*100/3+'%'};
-  f.style.backgroundImage='url(chara_anim.jpg)';f.style.backgroundSize='400% 400%';draw();
+  const draw=()=>{f.style.backgroundPosition=animPos(seq[k%seq.length])};
+  f.style.backgroundImage='url(chara_anim.jpg)';f.style.backgroundSize=`${400*ANIM_ZOOM}% ${400*ANIM_ZOOM}%`;draw();
   chAnim=setInterval(()=>{k++;if(k>=total){charaStop();return}draw()},name==='shake'?SHAKE_MS:ms||260);
 }
 function charaFace(ex){
